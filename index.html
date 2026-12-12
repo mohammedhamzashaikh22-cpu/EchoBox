@@ -58,6 +58,25 @@
     --shadow:rgba(60,35,15,.5); --led-off:#6b4a30;
   }
 
+  [data-theme="sunset"] {
+    --bg: linear-gradient(180deg,#2b1055,#ff7e5f); --p1:#4a1f63; --p2:#2e1248; --border:#ff9e7a; --text:#fff1e8;
+    --accent:#ff9f43; --edge:#c2661a; --accent-text:#2b1000; --btn2:#5e2c78; --edge2:#2a0f3c; --btn2-text:#fff1e8;
+    --bar:#1d0a2e; --g1:#ffd166; --ring-hi:#8a4a9e; --ring-lo:#2a0f3c; --cap-hi:#a86bbd; --cap-lo:#4a1f63;
+    --shadow:rgba(30,0,40,.6); --led-off:#6b3a7c;
+  }
+  [data-theme="emerald"] {
+    --bg:#03130f; --p1:#0f3d33; --p2:#08261f; --border:#c9a227; --text:#eafff6;
+    --accent:#f2c94c; --edge:#a8851f; --accent-text:#1d1600; --btn2:#165244; --edge2:#06201a; --btn2-text:#eafff6;
+    --bar:#021410; --g1:#34d399; --ring-hi:#2f7a66; --ring-lo:#06201a; --cap-hi:#4aa58c; --cap-lo:#0f3d33;
+    --shadow:rgba(0,0,0,.65); --led-off:#285e50;
+  }
+  [data-theme="rose"] {
+    --bg:#fbe9ea; --p1:#fff7f5; --p2:#f6d9d9; --border:#d9a0a0; --text:#4a1f2b;
+    --accent:#c2566f; --edge:#8e3a50; --accent-text:#ffffff; --btn2:#f0cfd0; --edge2:#cf9fa2; --btn2-text:#4a1f2b;
+    --bar:#e8c3c5; --g1:#f2a7b8; --ring-hi:#fff3ee; --ring-lo:#d9a89f; --cap-hi:#fff7f2; --cap-lo:#e6b7ae;
+    --shadow:rgba(140,60,80,.35); --led-off:#c9a0a6;
+  }
+
   /* ---------- BASE ---------- */
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -204,44 +223,121 @@
   .cname { font-weight: 800; letter-spacing: 3px; font-size: 13px; }
   .ctag { font-size: 11px; letter-spacing: 1px; opacity: .8; }
   .card.active .ctag { color: var(--accent); opacity: 1; font-weight: 800; }
+
+  h1 { text-align: left; }
+  .sub { text-align: left; }
+  #thm { top: 18px; }
+  .check { font-size: 10px; letter-spacing: 3px; font-weight: 800; margin-top: 4px; }
+  #led { margin: 6px auto 0; }
+  #led.green { background:#2dff6a; box-shadow:0 0 14px 4px #2dff6a; animation: flash 1s steps(1) infinite; }
+  #led.red { background:#ff3b30; box-shadow:0 0 14px 4px #ff3b30; animation: flash 1s steps(1) infinite; }
+  @keyframes flash { 50% { opacity:.25; box-shadow:none; } }
+  .knobs { grid-template-columns: repeat(4,1fr); gap: 4px; margin: 14px -8px; }
+  .knobwrap:last-child { grid-column: auto; }
+  .knob { width: 70px; height: 70px; }
+  .knob .cap { inset: 7px; }
+  .knob .pointer::after { top: 10px; height: 16px; }
+  .label { font-size: 10px; letter-spacing: 1px; }
+  .val { font-size: 11px; white-space: nowrap; }
+  .favs { display:flex; gap:8px; margin-bottom: 4px; }
+  .favs button { flex:1; padding: 11px 2px; }
+  .favs button.armed { animation: flash .6s steps(1) infinite; }
+  .favs button.filled { background: var(--accent); color: var(--accent-text); box-shadow: 0 3px 0 var(--edge); }
+  #bypass.box { display:block; width:100%; margin-top:16px; padding:22px 8px 16px; border:0; border-radius:16px;
+         color:#fff; background: linear-gradient(180deg,#2b2b2e,#111113); font-family: inherit;
+         box-shadow: 0 8px 0 #000, 0 14px 18px var(--shadow), inset 0 2px 0 rgba(255,255,255,.14); }
+  #bypass.box:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 3px 0 #000; }
+  #bypass.box:disabled { opacity: 1; }
+  .brand { display:flex; align-items:center; justify-content:center; gap:10px; font-size:38px; font-weight:900; font-style:italic; }
+  .by { display:block; font-size:12px; letter-spacing:2px; margin-top:6px; color:#d5d5da; }
+  .state { display:block; font-size:10px; letter-spacing:4px; margin-top:14px; color:#8d8d96; }
+  .set { text-align:left; margin-bottom:20px; }
+  .set h3 { font-size:11px; letter-spacing:3px; margin:0 0 8px; color:var(--accent); }
+  .set .favs button.sel { background: var(--accent); color: var(--accent-text); box-shadow: 0 3px 0 var(--edge); }
+  .set input { width:100%; accent-color: var(--accent); margin: 6px 0 12px; }
+  .set label { font-size:12px; display:flex; justify-content:space-between; }
+
+  /* ---------- 9:16 one-screen layout ---------- */
+  html, body { height: 100%; overflow: hidden; }
+  body { min-height: 0; display: block; }
+  .pedal { position: absolute; left: 50%; top: 50%; width: 360px; max-width: none; height: 640px; margin: 0;
+           padding: 14px 16px 18px; display: flex; flex-direction: column; justify-content: space-between;
+           transform: translate(-50%,-50%) scale(var(--k,1)); }
+  .pedal > * { flex: none; margin-top: 0; margin-bottom: 0; }
+  #thm { top: 16px; }
+  .sub { margin: -6px 0 0; }
+  #led { margin-top: 5px; }
+  #start { padding: 13px; }
+  #bypass.box { padding: 16px 8px 12px; margin-bottom: 4px; }
+  .state { margin-top: 8px; }
+
+  .row #start { flex: 2; margin-top: 0; }
+  #rec { flex: 1; margin-top: 0; padding: 13px 4px; background: #e5352b; color: #fff; --e: #9c1d16; white-space: nowrap; }
+  #rec.on { animation: flash 1s steps(1) infinite; font-size: 13px; }
+  .take { margin-bottom: 14px; }
+  .take audio { width: 100%; margin: 6px 0; }
+  .take a { display: inline-block; text-decoration: none; }
 </style>
 </head>
 <body>
 <div class="pedal">
-  <button class="th" id="thm" title="Themes">THM</button>
+  <button class="th" id="thm">&#9881; SETTINGS</button>
   <h1>ECHO BOX</h1>
   <div class="sub">DIGITAL DELAY</div>
+
+  <div class="check">CHECK<div class="led" id="led"></div></div>
+  <div class="knobs" id="knobs"></div>
+
+  <div class="favs" id="favs">
+    <button class="th" data-fav="0">FAV 1</button>
+    <button class="th" data-fav="1">FAV 2</button>
+    <button class="th" data-fav="2">FAV 3</button>
+    <button class="th" id="save">SAVE</button>
+  </div>
 
   <div class="meters">
     <div class="m"><span>IN</span><div class="bar"><i id="inBar"></i></div></div>
     <div class="m"><span>OUT</span><div class="bar"><i id="outBar"></i></div></div>
   </div>
 
-  <div class="knobs" id="knobs"></div>
-
+  <div id="msg">Connect earphones, then press START</div>
   <div class="row">
-    <button class="btn" id="tap">TAP TEMPO</button>
-    <button class="btn" id="ping">PING-PONG</button>
+    <button class="btn" id="start">START</button>
+    <button class="btn" id="rec">&#9679; REC</button>
   </div>
 
-  <button class="btn" id="bypass" disabled><span class="led"></span><span id="bypassText">EFFECT OFF</span></button>
-
-  <div id="msg">Ready</div>
-
-  <button class="btn" id="start">START</button>
-
-  <div class="credit">&lt; Made By <b>Junaid Razvi</b> &gt;</div>
+  <button class="box" id="bypass">
+    <span class="brand">
+      <svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><rect x="3" y="12" width="12" height="16" rx="3" fill="currentColor"/><path d="M22 12a12 12 0 0 1 0 16M29 6a21 21 0 0 1 0 28"/></svg>
+      EchoBox
+    </span>
+    <span class="by">Made by Junaid Razvi</span>
+    <span class="state" id="bypassText">EFFECT ON</span>
+  </button>
 </div>
 
-<!-- THEMES PAGE -->
+<!-- SETTINGS PAGE -->
 <div id="themePage">
   <div class="tp-inner">
-    <div class="tp-head">
-      <h2>THEMES</h2>
-      <button class="th" id="back">&lsaquo; BACK</button>
+    <div class="tp-head"><h2>SETTINGS</h2><button class="th" id="back">&lsaquo; BACK</button></div>
+    <div class="set" id="recSet"><h3>RECORDINGS</h3>
+      <p class="tp-note" id="recNote">No recordings yet. Press START, then REC.</p>
+      <div id="recList"></div>
     </div>
-    <p class="tp-note">Kisi bhi card pe tap karo, wo theme lag jayega.</p>
-    <div id="cards"></div>
+    <div class="set"><h3>PRESETS</h3><div class="favs">
+      <button class="th" data-preset="naat">NAAT</button><button class="th" data-preset="hall">HALL</button><button class="th" data-preset="slap">SLAP</button>
+    </div></div>
+    <div class="set"><h3>TIME RANGE</h3><div class="favs">
+      <button class="th" data-range="0">SHORT</button><button class="th" data-range="1">MID</button><button class="th" data-range="2">LONG</button>
+    </div></div>
+    <div class="set"><h3>EFFECTS</h3><div class="favs">
+      <button class="th" id="tap">TAP TEMPO</button><button class="th" id="ping">PING-PONG</button>
+    </div></div>
+    <div class="set"><h3>SOUND</h3>
+      <label>VOLUME <b id="volVal"></b></label><input type="range" id="vol" min="0" max="4" step="0.1">
+      <label>NOISE GATE <b id="gateVal"></b></label><input type="range" id="gateIn" min="0" max="0.1" step="0.002">
+    </div>
+    <div class="set"><h3>THEMES</h3><div id="cards"></div></div>
   </div>
 </div>
 
@@ -251,11 +347,14 @@
 
   // ---------- Themes ----------
   const THEMES = [
-    { id: 'ice',    name: 'ICE',    desc: 'White + Blue' },
-    { id: 'dark',   name: 'DARK',   desc: 'Dark + Blue' },
-    { id: 'violet', name: 'VIOLET', desc: 'Night Violet' },
-    { id: 'glass',  name: 'GLASS',  desc: 'Dark Blur + Sky Blue' },
-    { id: 'cocoa',  name: 'COCOA',  desc: 'Sky Blue + Brown' }
+    { id: 'ice',     name: 'ICE',     desc: 'White + Blue' },
+    { id: 'dark',    name: 'DARK',    desc: 'Dark + Blue' },
+    { id: 'violet',  name: 'VIOLET',  desc: 'Night Violet' },
+    { id: 'glass',   name: 'GLASS',   desc: 'Dark Blur + Sky Blue' },
+    { id: 'cocoa',   name: 'COCOA',   desc: 'Sky Blue + Brown' },
+    { id: 'sunset',  name: 'SUNSET',  desc: 'Purple + Orange' },
+    { id: 'emerald', name: 'EMERALD', desc: 'Deep Green + Gold' },
+    { id: 'rose',    name: 'ROSE',    desc: 'Blush + Rose' }
   ];
 
   // build preview cards
@@ -293,37 +392,56 @@
   $('thm').onclick = () => { $('themePage').classList.add('open'); $('themePage').scrollTop = 0; };
   $('back').onclick = () => $('themePage').classList.remove('open');
 
-  // ---------- Parameters (knob order: E.LEVEL, FEEDBACK, TIME, VOLUME, NOISE GATE) ----------
+  // ---------- Parameters ----------
+  const MODES = [ // name, tone Hz, wobble speed, wobble depth (s), reverb
+    ['STANDARD',9000,0,0,0], ['ANALOG',2500,0,0,0], ['TAPE',3500,0.8,0.0015,0],
+    ['WARM',1600,0,0,0], ['MOD',5000,2,0.004,0], ['+REVERB',4500,0,0,0.6]
+  ];
+  const RANGES = [[0.02,0.2],[0.05,0.8],[0.2,2]];
   const P = {
-    lvl:  { name: 'E.LEVEL',    min: 0,    max: 1,   val: 0.5,  fmt: v => Math.round(v * 100) + ' %' },
-    fb:   { name: 'FEEDBACK',   min: 0,    max: 0.9, val: 0.3,  fmt: v => Math.round(v * 100) + ' %' },
-    time: { name: 'TIME',       min: 0.05, max: 1,   val: 0.3,  fmt: v => Math.round(v * 1000) + ' ms' },
-    vol:  { name: 'VOLUME',     min: 0,    max: 4,   val: 2,    fmt: v => v.toFixed(1) + 'x' },
-    gate: { name: 'NOISE GATE', min: 0,    max: 0.1, val: 0.02, fmt: v => v < 0.002 ? 'OFF' : Math.round(v / 0.1 * 100) + ' %' }
+    lvl:  { name: 'E.LEVEL',  min: 0,    max: 1,   val: 0.5, fmt: v => Math.round(v * 100) + '%' },
+    fb:   { name: 'FEEDBACK', min: 0,    max: 0.9, val: 0.3, fmt: v => Math.round(v * 100) + '%' },
+    time: { name: 'TIME',     min: 0.05, max: 0.8, val: 0.3, fmt: v => Math.round(v * 1000) + ' ms' },
+    mode: { name: 'MODE',     min: 0,    max: 5,   val: 0,   fmt: v => MODES[Math.round(v)][0] }
   };
+  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null] };
+  try {
+    const d = JSON.parse(localStorage.getItem('echoBoxData') || '{}');
+    if (d.S) Object.assign(S, d.S);
+    [P.time.min, P.time.max] = RANGES[S.range];
+    if (d.knobs) Object.keys(P).forEach(k => { P[k].val = d.knobs[k]; });
+  } catch (e) {}
+  const knobValues = () => ({ lvl: P.lvl.val, fb: P.fb.val, time: P.time.val, mode: P.mode.val });
+  const store = () => { try { localStorage.setItem('echoBoxData', JSON.stringify({ S, knobs: knobValues() })); } catch (e) {} };
 
-  let ctx, delay, fbGain, wet, master;
-  let dL, dR, pfb, pwet, anIn, anOut, anGate, gate;
+  let ctx, stream, raf, delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, master, lfo, depth, tones, anIn, anOut, anGate, gate;
   let effectOn = true;
-  let pingOn = false;
   let openUntil = 0;
 
   function apply() {
+    const led = $('led');
+    led.className = 'led' + (ctx ? (effectOn ? ' green' : ' red') : '');
+    led.style.animationDuration = Math.max(150, P.time.val * 1000) + 'ms';
+    $('bypassText').textContent = effectOn ? 'EFFECT ON' : 'BYPASSED';
+    $('ping').classList.toggle('sel', S.ping);
+    document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('sel', +b.dataset.range === S.range));
+    $('vol').value = S.vol; $('volVal').textContent = (+S.vol).toFixed(1) + 'x';
+    $('gateIn').value = S.gate; $('gateVal').textContent = S.gate < 0.002 ? 'OFF' : Math.round(S.gate * 1000) + '%';
+    document.querySelectorAll('[data-fav]').forEach(b => b.classList.toggle('filled', !!S.favs[b.dataset.fav]));
+    store();
     if (!ctx) return;
-    const t = ctx.currentTime;
-    const normal = effectOn && !pingOn;
-    const ping = effectOn && pingOn;
 
-    delay.delayTime.setTargetAtTime(P.time.val, t, 0.02);
-    dL.delayTime.setTargetAtTime(P.time.val, t, 0.02);
-    dR.delayTime.setTargetAtTime(P.time.val, t, 0.02);
-
-    fbGain.gain.setTargetAtTime(normal ? P.fb.val : 0, t, 0.02);
-    wet.gain.setTargetAtTime(normal ? P.lvl.val : 0, t, 0.02);
-    pfb.gain.setTargetAtTime(ping ? P.fb.val : 0, t, 0.02);
-    pwet.gain.setTargetAtTime(ping ? P.lvl.val : 0, t, 0.02);
-
-    master.gain.setTargetAtTime(P.vol.val, t, 0.02);
+    const set = (p, v) => p.setTargetAtTime(v, ctx.currentTime, 0.02);
+    const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
+    tones.forEach(f => set(f.frequency, hz));
+    set(lfo.frequency, rate); set(depth.gain, dep); set(rvGain.gain, rv);
+    [delay, dL, dR].forEach(d => set(d.delayTime, P.time.val));
+    const normal = effectOn && !S.ping, ping = effectOn && S.ping;
+    set(fbGain.gain, normal ? P.fb.val : 0);
+    set(wet.gain, normal ? P.lvl.val : 0);
+    set(pfb.gain, ping ? P.fb.val : 0);
+    set(pwet.gain, ping ? P.lvl.val : 0);
+    set(master.gain, S.vol);
   }
 
   // ---------- Knobs ----------
@@ -334,35 +452,104 @@
     wrap.innerHTML = '<div class="knob"><div class="cap"></div><div class="pointer"></div></div>' +
                      '<div class="label">' + p.name + '</div><div class="val"></div>';
     $('knobs').appendChild(wrap);
-
     const knob = wrap.querySelector('.knob');
-    const pointer = wrap.querySelector('.pointer');
-    const valEl = wrap.querySelector('.val');
 
-    function draw() {
+    p.draw = () => {
       const frac = (p.val - p.min) / (p.max - p.min);
-      pointer.style.transform = 'rotate(' + (-135 + frac * 270) + 'deg)';
-      valEl.textContent = p.fmt(p.val);
-    }
-    draw();
-    p.draw = draw;
+      wrap.querySelector('.pointer').style.transform = 'rotate(' + (-135 + frac * 270) + 'deg)';
+      wrap.querySelector('.val').textContent = p.fmt(p.val);
+    };
+    p.draw();
 
-    let startY, startVal;
+    let startY, startVal, moved;
     knob.addEventListener('pointerdown', e => {
-      startY = e.clientY; startVal = p.val;
+      startY = e.clientY; startVal = p.val; moved = false;
       knob.classList.add('down');
       knob.setPointerCapture(e.pointerId);
     });
     knob.addEventListener('pointermove', e => {
       if (startY === undefined) return;
-      const change = (startY - e.clientY) / 150 * (p.max - p.min);
-      p.val = Math.min(p.max, Math.max(p.min, startVal + change));
-      draw(); apply();
+      if (Math.abs(startY - e.clientY) > 6) moved = true;
+      if (!moved) return;
+      let v = startVal + (startY - e.clientY) / 150 * (p.max - p.min);
+      v = Math.min(p.max, Math.max(p.min, v));
+      p.val = key === 'mode' ? Math.round(v) : v;
+      p.draw(); apply();
     });
     const end = () => { startY = undefined; knob.classList.remove('down'); };
-    knob.addEventListener('pointerup', end);
+    knob.addEventListener('pointerup', () => {
+      // a simple tap on MODE moves to the next mode
+      if (key === 'mode' && !moved) { p.val = (p.val + 1) % MODES.length; p.draw(); apply(); }
+      end();
+    });
     knob.addEventListener('pointercancel', end);
   });
+
+  function setKnobs(v) {
+    Object.keys(P).forEach(k => {
+      P[k].val = Math.min(P[k].max, Math.max(P[k].min, v[k]));
+      P[k].draw();
+    });
+    apply();
+  }
+  function setRange(i) {
+    S.range = i;
+    [P.time.min, P.time.max] = RANGES[i];
+    setKnobs(knobValues());
+  }
+
+  // ---------- Favourites ----------
+  let saving = false;
+  $('save').onclick = () => {
+    saving = !saving;
+    $('save').classList.toggle('armed', saving);
+    msg(saving ? 'Now tap FAV 1, 2 or 3 to save' : 'Save cancelled');
+  };
+  document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.fav;
+    if (saving) {
+      S.favs[i] = Object.assign({ range: S.range }, knobValues());
+      saving = false; $('save').classList.remove('armed');
+      msg('Saved to FAV ' + (i + 1)); apply();
+    } else if (S.favs[i]) {
+      S.range = S.favs[i].range;
+      [P.time.min, P.time.max] = RANGES[S.range];
+      setKnobs(S.favs[i]); msg('FAV ' + (i + 1) + ' loaded');
+    } else {
+      msg('FAV ' + (i + 1) + ' is empty. Press SAVE first.');
+    }
+  });
+
+  // ---------- Settings ----------
+  const PRESETS = {
+    naat: { range: 1, lvl: 0.4,  fb: 0.4,  time: 0.38, mode: 0 },
+    hall: { range: 1, lvl: 0.45, fb: 0.55, time: 0.55, mode: 5 },
+    slap: { range: 0, lvl: 0.5,  fb: 0.1,  time: 0.11, mode: 1 }
+  };
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+    const p = PRESETS[b.dataset.preset];
+    setRange(p.range); setKnobs(p);
+    document.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('sel', x === b));
+    msg(b.textContent + ' preset loaded');
+  });
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRange(+b.dataset.range));
+  $('ping').onclick = () => { S.ping = !S.ping; apply(); };
+  $('vol').oninput = () => { S.vol = +$('vol').value; apply(); };
+  $('gateIn').oninput = () => { S.gate = +$('gateIn').value; apply(); };
+
+  let taps = [];
+  $('tap').onclick = () => {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
+    taps.push(now);
+    if (taps.length > 5) taps.shift();
+    if (taps.length < 2) return;
+    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1) / 1000;
+    setRange(avg > 0.8 ? 2 : avg > 0.2 ? 1 : 0);
+    P.time.val = Math.min(P.time.max, Math.max(P.time.min, avg));
+    P.time.draw(); apply();
+    $('tap').textContent = Math.round(60 / avg) + ' BPM';
+  };
 
   // ---------- Meters + noise gate ----------
   const buf = new Float32Array(1024);
@@ -375,126 +562,144 @@
   function meterLoop() {
     $('inBar').style.width = Math.min(100, level(anIn) * 300) + '%';
     $('outBar').style.width = Math.min(100, level(anOut) * 300) + '%';
-
     const now = performance.now();
-    const thr = P.gate.val < 0.002 ? 0 : P.gate.val;
-    if (thr === 0 || level(anGate) > thr) openUntil = now + 300;
+    if (S.gate < 0.002 || level(anGate) > S.gate) openUntil = now + 300;
     const open = now < openUntil;
     gate.gain.setTargetAtTime(open ? 1 : 0, ctx.currentTime, open ? 0.01 : 0.08);
-
-    requestAnimationFrame(meterLoop);
+    raf = requestAnimationFrame(meterLoop);
   }
 
-  // ---------- Start ----------
-  $('start').onclick = async () => {
-    try {
-      msg('Mic maang raha hun...');
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await ctx.resume();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
-      });
-      const src = ctx.createMediaStreamSource(stream);
-
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 120;
-      gate = ctx.createGain();
-      src.connect(hp);
-      hp.connect(gate);
-      const inp = gate;
-
-      master = ctx.createGain();
-      const limiter = ctx.createDynamicsCompressor();
-
-      // normal (mono) echo
-      delay = ctx.createDelay(2);
-      fbGain = ctx.createGain();
-      wet = ctx.createGain();
-      inp.connect(delay);
-      delay.connect(fbGain);
-      fbGain.connect(delay);
-      delay.connect(wet);
-      wet.connect(master);
-
-      // ping-pong echo
-      dL = ctx.createDelay(2);
-      dR = ctx.createDelay(2);
-      pfb = ctx.createGain();
-      pwet = ctx.createGain();
-      const panL = ctx.createStereoPanner();
-      const panR = ctx.createStereoPanner();
-      panL.pan.value = -1;
-      panR.pan.value = 1;
-      inp.connect(dL);
-      dL.connect(dR);
-      dR.connect(pfb);
-      pfb.connect(dL);
-      dL.connect(panL);
-      dR.connect(panR);
-      panL.connect(pwet);
-      panR.connect(pwet);
-      pwet.connect(master);
-
-      // dry
-      inp.connect(master);
-
-      master.connect(limiter);
-      limiter.connect(ctx.destination);
-
-      // meters
-      anIn = ctx.createAnalyser(); anIn.fftSize = 1024;
-      anOut = ctx.createAnalyser(); anOut.fftSize = 1024;
-      anGate = ctx.createAnalyser(); anGate.fftSize = 1024;
-      src.connect(anIn);
-      hp.connect(anGate);
-      limiter.connect(anOut);
-      meterLoop();
-
-      apply();
-      $('start').disabled = true;
-      $('start').textContent = 'RUNNING';
-      $('bypass').disabled = false;
-      setBypassUI();
-      msg('Chalu hai! NOISE GATE knob se noise adjust karo.');
-    } catch (e) {
-      msg('Error: ' + e.name + ' - ' + e.message);
-    }
+  // ---------- Recording (voice + echo) ----------
+  let recDest, recorder, recTimer, takeNo = 0;
+  function startRec() {
+    const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm']
+      .find(t => MediaRecorder.isTypeSupported(t));
+    const chunks = [];
+    recorder = new MediaRecorder(recDest.stream, type ? { mimeType: type } : {});
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => addTake(new Blob(chunks, { type: recorder.mimeType }));
+    recorder.start(1000);
+    const t0 = Date.now();
+    const tick = () => {
+      const sec = Math.floor((Date.now() - t0) / 1000);
+      $('rec').textContent = '\u25A0 ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    };
+    tick(); recTimer = setInterval(tick, 500);
+    $('rec').classList.add('on');
+    msg('Recording...');
+  }
+  function stopRec() {
+    if (!recorder || recorder.state === 'inactive') return;
+    recorder.stop();
+    clearInterval(recTimer);
+    $('rec').classList.remove('on');
+    $('rec').innerHTML = '&#9679; REC';
+  }
+  function addTake(blob) {
+    takeNo++;
+    const url = URL.createObjectURL(blob);
+    const ext = blob.type.includes('mp4') ? 'm4a' : 'webm';
+    const d = document.createElement('div');
+    d.className = 'take';
+    d.innerHTML = '<b>Recording ' + takeNo + '</b><audio controls src="' + url + '"></audio>' +
+      '<a class="th" href="' + url + '" download="EchoBox-' + Date.now() + '.' + ext + '">DOWNLOAD</a>';
+    $('recList').prepend(d);
+    $('recNote').textContent = 'Download to keep them. They are cleared when the app is closed.';
+    msg('Recording ' + takeNo + ' is ready in SETTINGS');
+    $('themePage').classList.add('open'); $('themePage').scrollTop = 0;
+  }
+  $('rec').onclick = () => {
+    if (!ctx) return msg('Press START first, then REC');
+    if (recorder && recorder.state === 'recording') stopRec(); else startRec();
   };
 
-  // ---------- Tap tempo ----------
-  let taps = [];
-  $('tap').onclick = () => {
-    const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
-    taps.push(now);
-    if (taps.length > 5) taps.shift();
-    if (taps.length >= 2) {
-      const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1) / 1000;
-      P.time.val = Math.min(P.time.max, Math.max(P.time.min, avg));
-      P.time.draw();
-      apply();
-      msg('Tempo: ' + Math.round(60 / avg) + ' BPM');
-    }
-  };
+  // ---------- Start / Stop ----------
+  async function start() {
+    msg('Asking for microphone...');
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+    });
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    const G = () => ctx.createGain();
+    const src = ctx.createMediaStreamSource(stream);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 120;
+    gate = G(); src.connect(hp); hp.connect(gate);
 
-  // ---------- Ping-pong ----------
-  $('ping').onclick = () => {
-    pingOn = !pingOn;
-    $('ping').classList.toggle('on', pingOn);
-    $('ping').textContent = pingOn ? 'PING-PONG ON' : 'PING-PONG';
+    master = G();
+    const limiter = ctx.createDynamicsCompressor();
+    tones = [0, 1, 2].map(() => { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3; return f; });
+
+    // normal echo
+    delay = ctx.createDelay(2.5); fbGain = G(); wet = G();
+    gate.connect(delay).connect(tones[0]);
+    tones[0].connect(fbGain).connect(delay);
+    tones[0].connect(wet).connect(master);
+
+    // ping-pong echo
+    dL = ctx.createDelay(2.5); dR = ctx.createDelay(2.5); pfb = G(); pwet = G();
+    const panL = ctx.createStereoPanner(), panR = ctx.createStereoPanner();
+    panL.pan.value = -1; panR.pan.value = 1;
+    gate.connect(dL).connect(tones[1]).connect(dR).connect(tones[2]).connect(pfb).connect(dL);
+    tones[1].connect(panL).connect(pwet);
+    tones[2].connect(panR).connect(pwet);
+    pwet.connect(master);
+
+    // wobble for TAPE / MOD
+    lfo = ctx.createOscillator(); depth = G(); depth.gain.value = 0;
+    lfo.connect(depth);
+    [delay, dL, dR].forEach(d => depth.connect(d.delayTime));
+    lfo.start();
+
+    // reverb made from fading noise
+    const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    const rv = ctx.createConvolver(); rv.buffer = ir; rvGain = G(); rvGain.gain.value = 0;
+    wet.connect(rv); pwet.connect(rv); rv.connect(rvGain).connect(master);
+
+    gate.connect(master); // dry voice
+    master.connect(limiter).connect(ctx.destination);
+    recDest = ctx.createMediaStreamDestination();
+    limiter.connect(recDest);
+
+    anIn = ctx.createAnalyser(); anOut = ctx.createAnalyser(); anGate = ctx.createAnalyser();
+    anIn.fftSize = anOut.fftSize = anGate.fftSize = 1024;
+    src.connect(anIn); hp.connect(anGate); limiter.connect(anOut);
+    meterLoop();
     apply();
-  };
-
-  // ---------- Bypass ----------
-  function setBypassUI() {
-    $('bypass').classList.toggle('on', effectOn);
-    $('bypassText').textContent = effectOn ? 'EFFECT ON' : 'BYPASSED';
+    $('start').textContent = 'STOP';
+    msg('Running. Speak into the mic!');
   }
-  $('bypass').onclick = () => {
-    effectOn = !effectOn;
-    setBypassUI(); apply();
+  function stop() {
+    stopRec();
+    cancelAnimationFrame(raf);
+    stream.getTracks().forEach(t => t.stop());
+    ctx.close(); ctx = null;
+    $('inBar').style.width = $('outBar').style.width = '0';
+    $('start').textContent = 'START';
+    msg('Stopped');
+    apply();
+  }
+  $('start').onclick = async () => {
+    $('start').disabled = true;
+    try { if (ctx) stop(); else await start(); }
+    catch (e) { msg('Error: ' + e.name + ' - ' + e.message); }
+    $('start').disabled = false;
   };
+  $('bypass').onclick = () => { effectOn = !effectOn; apply(); };
+  apply();
+
+  // fit the 360x640 (9:16) pedal inside any screen, no scrolling
+  function fit() {
+    const k = Math.min((innerWidth - 8) / 360, (innerHeight - 12) / 640);
+    document.documentElement.style.setProperty('--k', k);
+  }
+  addEventListener('resize', fit);
+  fit();
 
   // ---------- Offline / installable app ----------
   if ('serviceWorker' in navigator) {
