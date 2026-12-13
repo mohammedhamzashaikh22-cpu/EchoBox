@@ -277,6 +277,17 @@
   .take { margin-bottom: 14px; }
   .take audio { width: 100%; margin: 6px 0; }
   .take a { display: inline-block; text-decoration: none; }
+
+  .sound label { display:flex; justify-content:space-between; font-size:11px; letter-spacing:2px; }
+  .sound input { display:block; width:100%; margin:4px 0 8px; accent-color: var(--accent); }
+  .favs button { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
+  .row #start, .row #rec, .row #imp { flex: 1; margin-top: 0; padding: 14px 2px; font-size: 13px; letter-spacing: 1px; }
+  #editPage { display:none; position:fixed; inset:0; z-index:25; overflow-y:auto; background:var(--bg); color:var(--text); padding:18px 16px 40px; }
+  #editPage.open { display:block; }
+  #editPage audio { width:100%; }
+  #editPage #render { margin: 0 0 22px; }
+  #dl { display:inline-block; text-decoration:none; margin-top:10px; }
+  #fileName { word-break: break-all; }
 </style>
 </head>
 <body>
@@ -288,11 +299,9 @@
   <div class="check">CHECK<div class="led" id="led"></div></div>
   <div class="knobs" id="knobs"></div>
 
-  <div class="favs" id="favs">
-    <button class="th" data-fav="0">FAV 1</button>
-    <button class="th" data-fav="1">FAV 2</button>
-    <button class="th" data-fav="2">FAV 3</button>
-    <button class="th" id="save">SAVE</button>
+  <div class="sound">
+    <label>VOLUME <b id="volVal"></b></label><input type="range" id="vol" min="0" max="4" step="0.1">
+      <label>NOISE GATE <b id="gateVal"></b></label><input type="range" id="gateIn" min="0" max="0.1" step="0.002">
   </div>
 
   <div class="meters">
@@ -304,6 +313,8 @@
   <div class="row">
     <button class="btn" id="start">START</button>
     <button class="btn" id="rec">&#9679; REC</button>
+    <button class="btn" id="imp">IMPORT</button>
+    <input type="file" id="file" accept="audio/*" hidden>
   </div>
 
   <button class="box" id="bypass">
@@ -314,6 +325,28 @@
     <span class="by">Made by Junaid Razvi</span>
     <span class="state" id="bypassText">EFFECT ON</span>
   </button>
+</div>
+
+<!-- EDIT PAGE -->
+<div id="editPage">
+  <div class="tp-inner">
+    <div class="tp-head"><h2>EDIT</h2><button class="th" id="editBack">&lsaquo; BACK</button></div>
+    <div class="set"><h3>ORIGINAL</h3><p class="tp-note" id="fileName"></p><audio id="orig" controls></audio></div>
+    <div class="set"><h3>TRIM</h3>
+      <label>START <b id="eStartV"></b></label><input type="range" id="eStart" step="0.1">
+      <label>END <b id="eEndV"></b></label><input type="range" id="eEnd" step="0.1">
+    </div>
+    <div class="set"><h3>ECHO</h3>
+      <label>E.LEVEL <b id="eLvlV"></b></label><input type="range" id="eLvl" min="0" max="1" step="0.01">
+      <label>FEEDBACK <b id="eFbV"></b></label><input type="range" id="eFb" min="0" max="0.9" step="0.01">
+      <label>TIME <b id="eTimeV"></b></label><input type="range" id="eTime" min="0.02" max="2" step="0.01">
+      <label>MODE <b id="eModeV"></b></label><input type="range" id="eMode" min="0" max="5" step="1">
+      <label>VOLUME <b id="eVolV"></b></label><input type="range" id="eVol" min="0.2" max="3" step="0.1">
+    </div>
+    <button class="btn" id="render">APPLY ECHO</button>
+    <div class="set" id="result" hidden><h3>RESULT</h3><audio id="outAudio" controls></audio><a class="th" id="dl">SAVE FILE</a></div>
+    <p class="tp-note" id="editNote"></p>
+  </div>
 </div>
 
 <!-- SETTINGS PAGE -->
@@ -333,9 +366,15 @@
     <div class="set"><h3>EFFECTS</h3><div class="favs">
       <button class="th" id="tap">TAP TEMPO</button><button class="th" id="ping">PING-PONG</button>
     </div></div>
-    <div class="set"><h3>SOUND</h3>
-      <label>VOLUME <b id="volVal"></b></label><input type="range" id="vol" min="0" max="4" step="0.1">
-      <label>NOISE GATE <b id="gateVal"></b></label><input type="range" id="gateIn" min="0" max="0.1" step="0.002">
+    <div class="set"><h3>FAVOURITES</h3>
+      <div class="favs" id="favs">
+    <button class="th" data-fav="0">FAV 1</button>
+    <button class="th" data-fav="1">FAV 2</button>
+    <button class="th" data-fav="2">FAV 3</button>
+    <button class="th" id="save">SAVE</button>
+    <button class="th" id="clear">CLEAR</button>
+  </div>
+      <p class="tp-note" id="favNote">SAVE or CLEAR, then tap FAV 1, 2 or 3.</p>
     </div>
     <div class="set"><h3>THEMES</h3><div id="cards"></div></div>
   </div>
@@ -499,26 +538,145 @@
   }
 
   // ---------- Favourites ----------
-  let saving = false;
-  $('save').onclick = () => {
-    saving = !saving;
-    $('save').classList.toggle('armed', saving);
-    msg(saving ? 'Now tap FAV 1, 2 or 3 to save' : 'Save cancelled');
-  };
+  let favAction = null; // 'save' or 'clear'
+  const note = t => { $('favNote').textContent = t; msg(t); };
+  function arm(a) {
+    favAction = a;
+    $('save').classList.toggle('armed', a === 'save');
+    $('clear').classList.toggle('armed', a === 'clear');
+  }
+  ['save', 'clear'].forEach(a => $(a).onclick = () => {
+    if (favAction === a) { arm(null); note('Cancelled'); return; }
+    arm(a);
+    note('Now tap FAV 1, 2 or 3 to ' + a);
+  });
   document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
-    const i = +b.dataset.fav;
-    if (saving) {
+    const i = +b.dataset.fav, name = 'FAV ' + (i + 1);
+    if (favAction === 'save') {
       S.favs[i] = Object.assign({ range: S.range }, knobValues());
-      saving = false; $('save').classList.remove('armed');
-      msg('Saved to FAV ' + (i + 1)); apply();
+      arm(null); apply(); note('Saved to ' + name);
+    } else if (favAction === 'clear') {
+      S.favs[i] = null;
+      arm(null); apply(); note(name + ' cleared');
     } else if (S.favs[i]) {
       S.range = S.favs[i].range;
       [P.time.min, P.time.max] = RANGES[S.range];
-      setKnobs(S.favs[i]); msg('FAV ' + (i + 1) + ' loaded');
+      setKnobs(S.favs[i]); note(name + ' loaded');
     } else {
-      msg('FAV ' + (i + 1) + ' is empty. Press SAVE first.');
+      note(name + ' is empty. Press SAVE first.');
     }
   });
+
+  // ---------- Import and edit ----------
+  let srcBuf = null, origUrl, outUrl, fileBase = 'audio';
+  const E = ['eStart', 'eEnd', 'eLvl', 'eFb', 'eTime', 'eMode', 'eVol'];
+  function showEdit() {
+    const v = id => +$(id).value;
+    $('eStartV').textContent = v('eStart').toFixed(1) + ' s';
+    $('eEndV').textContent = v('eEnd').toFixed(1) + ' s';
+    $('eLvlV').textContent = Math.round(v('eLvl') * 100) + '%';
+    $('eFbV').textContent = Math.round(v('eFb') * 100) + '%';
+    $('eTimeV').textContent = Math.round(v('eTime') * 1000) + ' ms';
+    $('eModeV').textContent = MODES[v('eMode')][0];
+    $('eVolV').textContent = v('eVol').toFixed(1) + 'x';
+  }
+  E.forEach(id => $(id).oninput = () => { showEdit(); $('result').hidden = true; });
+  $('imp').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    const f = $('file').files[0];
+    $('file').value = '';
+    if (!f) return;
+    msg('Opening file...');
+    try {
+      const c = new OfflineAudioContext(2, 1, 44100);
+      srcBuf = await c.decodeAudioData(await f.arrayBuffer());
+    } catch (e) { return msg('This file type is not supported. Use MP3, M4A or WAV.'); }
+    fileBase = f.name.replace(/\.[^.]+$/, '');
+    URL.revokeObjectURL(origUrl); origUrl = URL.createObjectURL(f);
+    $('orig').src = origUrl;
+    $('fileName').textContent = f.name;
+    const d = Math.ceil(srcBuf.duration * 10) / 10;
+    ['eStart', 'eEnd'].forEach(id => { $(id).min = 0; $(id).max = d; });
+    $('eStart').value = 0; $('eEnd').value = d;
+    $('eLvl').value = P.lvl.val; $('eFb').value = P.fb.val; $('eTime').value = P.time.val;
+    $('eMode').value = P.mode.val; $('eVol').value = 1;
+    showEdit();
+    $('result').hidden = true; $('editNote').textContent = '';
+    $('editPage').classList.add('open'); $('editPage').scrollTop = 0;
+    msg('File imported');
+  };
+  $('editBack').onclick = () => {
+    $('orig').pause(); $('outAudio').pause();
+    $('editPage').classList.remove('open');
+  };
+
+  async function renderEcho() {
+    const v = id => +$(id).value;
+    const from = v('eStart'), len = v('eEnd') - from;
+    if (len < 0.2) throw new Error('END must be after START');
+    if (len > 900) throw new Error('Please trim to 15 minutes or less');
+    const t = v('eTime'), fb = v('eFb');
+    const [, hz, rate, dep, rv] = MODES[v('eMode')];
+    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) + t : t) + (rv ? 1.8 : 0.3);
+    const rateHz = 44100;
+    const c = new OfflineAudioContext(2, Math.ceil((len + tail) * rateHz), rateHz);
+    const G = x => { const g = c.createGain(); g.gain.value = x; return g; };
+    const src = c.createBufferSource(); src.buffer = srcBuf;
+    const delay = c.createDelay(2.5); delay.delayTime.value = t;
+    const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = hz; tone.Q.value = -3;
+    const master = G(v('eVol')), wet = G(v('eLvl'));
+    const lim = c.createDynamicsCompressor();
+    lim.threshold.value = -6; lim.ratio.value = 20; lim.attack.value = 0.003;
+    src.connect(master);                       // dry voice
+    src.connect(delay).connect(tone);
+    tone.connect(G(fb)).connect(delay);        // repeats
+    tone.connect(wet).connect(master);
+    if (dep) {
+      const lfo = c.createOscillator(); lfo.frequency.value = rate;
+      lfo.connect(G(dep)).connect(delay.delayTime); lfo.start();
+    }
+    if (rv) {
+      const n = Math.floor(rateHz * 1.8), ir = c.createBuffer(2, n, rateHz);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      }
+      const conv = c.createConvolver(); conv.buffer = ir;
+      wet.connect(conv).connect(G(rv)).connect(master);
+    }
+    master.connect(lim).connect(c.destination);
+    src.start(0, from, len);
+    return c.startRendering();
+  }
+
+  function toWav(b) {
+    const ch = b.numberOfChannels, n = b.length, size = n * ch * 2;
+    const v = new DataView(new ArrayBuffer(44 + size));
+    const text = (o, t) => [...t].forEach((x, i) => v.setUint8(o + i, x.charCodeAt(0)));
+    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVE'); text(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, b.sampleRate, true); v.setUint32(28, b.sampleRate * ch * 2, true);
+    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
+    const data = [...Array(ch)].map((_, c) => b.getChannelData(c));
+    for (let i = 0, o = 44; i < n; i++)
+      for (let c = 0; c < ch; c++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 32767, true);
+    return new Blob([v], { type: 'audio/wav' });
+  }
+
+  $('render').onclick = async () => {
+    $('render').disabled = true;
+    $('editNote').textContent = 'Working, please wait...';
+    try {
+      const blob = toWav(await renderEcho());
+      URL.revokeObjectURL(outUrl); outUrl = URL.createObjectURL(blob);
+      $('outAudio').src = outUrl;
+      $('dl').href = outUrl; $('dl').download = fileBase + '-EchoBox.wav';
+      $('result').hidden = false;
+      $('editNote').textContent = 'Listen, then press SAVE FILE.';
+      $('result').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { $('editNote').textContent = 'Error: ' + e.message; }
+    $('render').disabled = false;
+  };
 
   // ---------- Settings ----------
   const PRESETS = {
