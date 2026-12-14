@@ -282,12 +282,21 @@
   .sound input { display:block; width:100%; margin:4px 0 8px; accent-color: var(--accent); }
   .favs button { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
   .row #start, .row #rec, .row #imp { flex: 1; margin-top: 0; padding: 14px 2px; font-size: 13px; letter-spacing: 1px; }
-  #editPage { display:none; position:fixed; inset:0; z-index:25; overflow-y:auto; background:var(--bg); color:var(--text); padding:18px 16px 40px; }
-  #editPage.open { display:block; }
-  #editPage audio { width:100%; }
-  #editPage #render { margin: 0 0 22px; }
-  #dl { display:inline-block; text-decoration:none; margin-top:10px; }
-  #fileName { word-break: break-all; }
+
+  .check { position: relative; }
+  #mon { position:absolute; left:0; top:2px; font-size:9px; letter-spacing:0; padding:7px 9px; }
+  .player { display:none; }
+  .hasFile .player { display:block; }
+  .hasFile .meters, .hasFile #gateIn, .hasFile label[for], .hasFile .gateRow { display:none; }
+  .pname { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #seek { width:100%; margin:4px 0 2px; accent-color: var(--accent); }
+  .ptime { display:flex; justify-content:space-between; font-size:10px; margin-bottom:5px; }
+  .pbtns { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .pbtns button { padding:8px 2px; font-size:10px; letter-spacing:0; }
+
+  #loop { position:absolute; right:0; top:2px; font-size:9px; letter-spacing:0; padding:7px 9px; }
+  #loop.recording { background:#e5352b; color:#fff; animation: flash 1s steps(1) infinite; }
+  #loop.playing { background: var(--accent); color: var(--accent-text); }
 </style>
 </head>
 <body>
@@ -296,12 +305,22 @@
   <h1>ECHO BOX</h1>
   <div class="sub">DIGITAL DELAY</div>
 
-  <div class="check">CHECK<div class="led" id="led"></div></div>
+  <div class="check"><button class="th" id="mon"></button>CHECK<div class="led" id="led"></div><button class="th" id="loop">LOOP</button></div>
   <div class="knobs" id="knobs"></div>
 
   <div class="sound">
     <label>VOLUME <b id="volVal"></b></label><input type="range" id="vol" min="0" max="4" step="0.1">
-      <label>NOISE GATE <b id="gateVal"></b></label><input type="range" id="gateIn" min="0" max="0.1" step="0.002">
+      <label class="gateRow">NOISE GATE <b id="gateVal"></b></label><input type="range" id="gateIn" min="0" max="0.1" step="0.002">
+  </div>
+
+  <div class="player" id="player">
+    <div class="pname" id="pName"></div>
+    <input type="range" id="seek" min="0" step="0.1" value="0">
+    <div class="ptime"><span id="pPos"></span><span id="pCut"></span></div>
+    <div class="pbtns">
+      <button class="th" id="play">&#9654; PLAY</button><button class="th" id="cutA">CUT START</button><button class="th" id="cutB">CUT END</button>
+      <button class="th" id="cutR">RESET CUT</button><button class="th" id="saveFile">SAVE FILE</button><button class="th" id="closeFile">CLOSE</button>
+    </div>
   </div>
 
   <div class="meters">
@@ -325,28 +344,6 @@
     <span class="by">Made by Junaid Razvi</span>
     <span class="state" id="bypassText">EFFECT ON</span>
   </button>
-</div>
-
-<!-- EDIT PAGE -->
-<div id="editPage">
-  <div class="tp-inner">
-    <div class="tp-head"><h2>EDIT</h2><button class="th" id="editBack">&lsaquo; BACK</button></div>
-    <div class="set"><h3>ORIGINAL</h3><p class="tp-note" id="fileName"></p><audio id="orig" controls></audio></div>
-    <div class="set"><h3>TRIM</h3>
-      <label>START <b id="eStartV"></b></label><input type="range" id="eStart" step="0.1">
-      <label>END <b id="eEndV"></b></label><input type="range" id="eEnd" step="0.1">
-    </div>
-    <div class="set"><h3>ECHO</h3>
-      <label>E.LEVEL <b id="eLvlV"></b></label><input type="range" id="eLvl" min="0" max="1" step="0.01">
-      <label>FEEDBACK <b id="eFbV"></b></label><input type="range" id="eFb" min="0" max="0.9" step="0.01">
-      <label>TIME <b id="eTimeV"></b></label><input type="range" id="eTime" min="0.02" max="2" step="0.01">
-      <label>MODE <b id="eModeV"></b></label><input type="range" id="eMode" min="0" max="5" step="1">
-      <label>VOLUME <b id="eVolV"></b></label><input type="range" id="eVol" min="0.2" max="3" step="0.1">
-    </div>
-    <button class="btn" id="render">APPLY ECHO</button>
-    <div class="set" id="result" hidden><h3>RESULT</h3><audio id="outAudio" controls></audio><a class="th" id="dl">SAVE FILE</a></div>
-    <p class="tp-note" id="editNote"></p>
-  </div>
 </div>
 
 <!-- SETTINGS PAGE -->
@@ -434,16 +431,16 @@
   // ---------- Parameters ----------
   const MODES = [ // name, tone Hz, wobble speed, wobble depth (s), reverb
     ['STANDARD',9000,0,0,0], ['ANALOG',2500,0,0,0], ['TAPE',3500,0.8,0.0015,0],
-    ['WARM',1600,0,0,0], ['MOD',5000,2,0.004,0], ['+REVERB',4500,0,0,0.6]
+    ['WARM',1600,0,0,0], ['MOD',5000,2,0.004,0], ['+REVERB',4500,0,0,0.6], ['SHIMMER',8000,0,0,0.25]
   ];
   const RANGES = [[0.02,0.2],[0.05,0.8],[0.2,2]];
   const P = {
     lvl:  { name: 'E.LEVEL',  min: 0,    max: 1,   val: 0.5, fmt: v => Math.round(v * 100) + '%' },
     fb:   { name: 'FEEDBACK', min: 0,    max: 0.9, val: 0.3, fmt: v => Math.round(v * 100) + '%' },
     time: { name: 'TIME',     min: 0.05, max: 0.8, val: 0.3, fmt: v => Math.round(v * 1000) + ' ms' },
-    mode: { name: 'MODE',     min: 0,    max: 5,   val: 0,   fmt: v => MODES[Math.round(v)][0] }
+    mode: { name: 'MODE',     min: 0,    max: 6,   val: 0,   fmt: v => MODES[Math.round(v)][0] }
   };
-  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null] };
+  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null], mon: true };
   try {
     const d = JSON.parse(localStorage.getItem('echoBoxData') || '{}');
     if (d.S) Object.assign(S, d.S);
@@ -455,12 +452,14 @@
 
   let ctx, stream, raf, delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, master, lfo, depth, tones, anIn, anOut, anGate, gate;
   let effectOn = true;
+  let file = null, mon, recGain, shimGain;
   let openUntil = 0;
 
   function apply() {
     const led = $('led');
     led.className = 'led' + (ctx ? (effectOn ? ' green' : ' red') : '');
     led.style.animationDuration = Math.max(150, P.time.val * 1000) + 'ms';
+    $('mon').textContent = S.mon ? 'MY VOICE: ON' : 'MY VOICE: OFF';
     $('bypassText').textContent = effectOn ? 'EFFECT ON' : 'BYPASSED';
     $('ping').classList.toggle('sel', S.ping);
     document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('sel', +b.dataset.range === S.range));
@@ -474,13 +473,17 @@
     const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
     tones.forEach(f => set(f.frequency, hz));
     set(lfo.frequency, rate); set(depth.gain, dep); set(rvGain.gain, rv);
+    set(shimGain.gain, MODES[Math.round(P.mode.val)][0] === 'SHIMMER' ? 0.8 : 0);
     [delay, dL, dR].forEach(d => set(d.delayTime, P.time.val));
     const normal = effectOn && !S.ping, ping = effectOn && S.ping;
     set(fbGain.gain, normal ? P.fb.val : 0);
     set(wet.gain, normal ? P.lvl.val : 0);
     set(pfb.gain, ping ? P.fb.val : 0);
     set(pwet.gain, ping ? P.lvl.val : 0);
-    set(master.gain, S.vol);
+    // for an imported file 2.0x means its original loudness
+    const v = file ? S.vol / 2 : S.vol;
+    set(master.gain, v); set(recGain.gain, v);
+    set(mon.gain, file || S.mon ? 1 : 0);
   }
 
   // ---------- Knobs ----------
@@ -566,117 +569,6 @@
       note(name + ' is empty. Press SAVE first.');
     }
   });
-
-  // ---------- Import and edit ----------
-  let srcBuf = null, origUrl, outUrl, fileBase = 'audio';
-  const E = ['eStart', 'eEnd', 'eLvl', 'eFb', 'eTime', 'eMode', 'eVol'];
-  function showEdit() {
-    const v = id => +$(id).value;
-    $('eStartV').textContent = v('eStart').toFixed(1) + ' s';
-    $('eEndV').textContent = v('eEnd').toFixed(1) + ' s';
-    $('eLvlV').textContent = Math.round(v('eLvl') * 100) + '%';
-    $('eFbV').textContent = Math.round(v('eFb') * 100) + '%';
-    $('eTimeV').textContent = Math.round(v('eTime') * 1000) + ' ms';
-    $('eModeV').textContent = MODES[v('eMode')][0];
-    $('eVolV').textContent = v('eVol').toFixed(1) + 'x';
-  }
-  E.forEach(id => $(id).oninput = () => { showEdit(); $('result').hidden = true; });
-  $('imp').onclick = () => $('file').click();
-  $('file').onchange = async () => {
-    const f = $('file').files[0];
-    $('file').value = '';
-    if (!f) return;
-    msg('Opening file...');
-    try {
-      const c = new OfflineAudioContext(2, 1, 44100);
-      srcBuf = await c.decodeAudioData(await f.arrayBuffer());
-    } catch (e) { return msg('This file type is not supported. Use MP3, M4A or WAV.'); }
-    fileBase = f.name.replace(/\.[^.]+$/, '');
-    URL.revokeObjectURL(origUrl); origUrl = URL.createObjectURL(f);
-    $('orig').src = origUrl;
-    $('fileName').textContent = f.name;
-    const d = Math.ceil(srcBuf.duration * 10) / 10;
-    ['eStart', 'eEnd'].forEach(id => { $(id).min = 0; $(id).max = d; });
-    $('eStart').value = 0; $('eEnd').value = d;
-    $('eLvl').value = P.lvl.val; $('eFb').value = P.fb.val; $('eTime').value = P.time.val;
-    $('eMode').value = P.mode.val; $('eVol').value = 1;
-    showEdit();
-    $('result').hidden = true; $('editNote').textContent = '';
-    $('editPage').classList.add('open'); $('editPage').scrollTop = 0;
-    msg('File imported');
-  };
-  $('editBack').onclick = () => {
-    $('orig').pause(); $('outAudio').pause();
-    $('editPage').classList.remove('open');
-  };
-
-  async function renderEcho() {
-    const v = id => +$(id).value;
-    const from = v('eStart'), len = v('eEnd') - from;
-    if (len < 0.2) throw new Error('END must be after START');
-    if (len > 900) throw new Error('Please trim to 15 minutes or less');
-    const t = v('eTime'), fb = v('eFb');
-    const [, hz, rate, dep, rv] = MODES[v('eMode')];
-    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) + t : t) + (rv ? 1.8 : 0.3);
-    const rateHz = 44100;
-    const c = new OfflineAudioContext(2, Math.ceil((len + tail) * rateHz), rateHz);
-    const G = x => { const g = c.createGain(); g.gain.value = x; return g; };
-    const src = c.createBufferSource(); src.buffer = srcBuf;
-    const delay = c.createDelay(2.5); delay.delayTime.value = t;
-    const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = hz; tone.Q.value = -3;
-    const master = G(v('eVol')), wet = G(v('eLvl'));
-    const lim = c.createDynamicsCompressor();
-    lim.threshold.value = -6; lim.ratio.value = 20; lim.attack.value = 0.003;
-    src.connect(master);                       // dry voice
-    src.connect(delay).connect(tone);
-    tone.connect(G(fb)).connect(delay);        // repeats
-    tone.connect(wet).connect(master);
-    if (dep) {
-      const lfo = c.createOscillator(); lfo.frequency.value = rate;
-      lfo.connect(G(dep)).connect(delay.delayTime); lfo.start();
-    }
-    if (rv) {
-      const n = Math.floor(rateHz * 1.8), ir = c.createBuffer(2, n, rateHz);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = ir.getChannelData(ch);
-        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-      }
-      const conv = c.createConvolver(); conv.buffer = ir;
-      wet.connect(conv).connect(G(rv)).connect(master);
-    }
-    master.connect(lim).connect(c.destination);
-    src.start(0, from, len);
-    return c.startRendering();
-  }
-
-  function toWav(b) {
-    const ch = b.numberOfChannels, n = b.length, size = n * ch * 2;
-    const v = new DataView(new ArrayBuffer(44 + size));
-    const text = (o, t) => [...t].forEach((x, i) => v.setUint8(o + i, x.charCodeAt(0)));
-    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVE'); text(12, 'fmt ');
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
-    v.setUint32(24, b.sampleRate, true); v.setUint32(28, b.sampleRate * ch * 2, true);
-    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
-    const data = [...Array(ch)].map((_, c) => b.getChannelData(c));
-    for (let i = 0, o = 44; i < n; i++)
-      for (let c = 0; c < ch; c++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 32767, true);
-    return new Blob([v], { type: 'audio/wav' });
-  }
-
-  $('render').onclick = async () => {
-    $('render').disabled = true;
-    $('editNote').textContent = 'Working, please wait...';
-    try {
-      const blob = toWav(await renderEcho());
-      URL.revokeObjectURL(outUrl); outUrl = URL.createObjectURL(blob);
-      $('outAudio').src = outUrl;
-      $('dl').href = outUrl; $('dl').download = fileBase + '-EchoBox.wav';
-      $('result').hidden = false;
-      $('editNote').textContent = 'Listen, then press SAVE FILE.';
-      $('result').scrollIntoView({ behavior: 'smooth' });
-    } catch (e) { $('editNote').textContent = 'Error: ' + e.message; }
-    $('render').disabled = false;
-  };
 
   // ---------- Settings ----------
   const PRESETS = {
@@ -771,72 +663,166 @@
     if (recorder && recorder.state === 'recording') stopRec(); else startRec();
   };
 
-  // ---------- Start / Stop ----------
-  async function start() {
-    msg('Asking for microphone...');
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+  // ---------- Audio engine (used by the mic, an imported file and SAVE FILE) ----------
+  function makeGraph(c) {
+    const G = x => { const g = c.createGain(); if (x !== undefined) g.gain.value = x; return g; };
+    const n = { in: G(1), mon: G(1), out: G(), rec: G() };
+    n.tones = [0, 1, 2].map(() => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3; return f; });
+    const fx = G(1); // all echoes meet here
+
+    // normal echo
+    n.delay = c.createDelay(2.5); n.fbGain = G(0); n.wet = G(0);
+    n.in.connect(n.delay).connect(n.tones[0]);
+    n.tones[0].connect(n.fbGain).connect(n.delay);
+    n.tones[0].connect(n.wet).connect(fx);
+
+    // ping-pong echo
+    n.dL = c.createDelay(2.5); n.dR = c.createDelay(2.5); n.pfb = G(0); n.pwet = G(0);
+    const panL = c.createStereoPanner(), panR = c.createStereoPanner();
+    panL.pan.value = -1; panR.pan.value = 1;
+    n.in.connect(n.dL).connect(n.tones[1]).connect(n.dR).connect(n.tones[2]).connect(n.pfb).connect(n.dL);
+    n.tones[1].connect(panL).connect(n.pwet);
+    n.tones[2].connect(panR).connect(n.pwet);
+    n.pwet.connect(fx);
+
+    // wobble for TAPE / MOD
+    n.lfo = c.createOscillator(); n.depth = G(0);
+    n.lfo.connect(n.depth);
+    [n.delay, n.dL, n.dR].forEach(d => n.depth.connect(d.delayTime));
+    n.lfo.start();
+
+    // reverb made from fading noise
+    const len = Math.floor(c.sampleRate * 1.8), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    const rv = c.createConvolver(); rv.buffer = ir; n.rvGain = G(0);
+    n.wet.connect(rv); n.pwet.connect(rv); rv.connect(n.rvGain).connect(fx);
+
+    // shimmer: two delay lines sweep in turn, which raises the echo by one octave
+    const W = 0.09, wl = Math.round(c.sampleRate * W);
+    const saw = c.createBuffer(1, wl, c.sampleRate), win = c.createBuffer(1, wl, c.sampleRate);
+    for (let i = 0; i < wl; i++) {
+      saw.getChannelData(0)[i] = W * (1 - i / wl);
+      win.getChannelData(0)[i] = Math.sin(Math.PI * i / wl);
+    }
+    const up = G(1); n.shimGain = G(0);
+    n.wet.connect(up); n.pwet.connect(up);
+    [0, W / 2].forEach(offset => {
+      const line = c.createDelay(1), vol = G(0);
+      line.delayTime.value = 0;
+      [[saw, line.delayTime], [win, vol.gain]].forEach(([buffer, target]) => {
+        const lfoSrc = c.createBufferSource();
+        lfoSrc.buffer = buffer; lfoSrc.loop = true;
+        lfoSrc.connect(target); lfoSrc.start(0, offset);
+      });
+      up.connect(line).connect(vol).connect(n.shimGain);
     });
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    n.shimGain.connect(fx); n.shimGain.connect(rv);
+
+    // ears: echo + (voice only if MY VOICE is on)
+    n.in.connect(n.mon).connect(n.out);
+    fx.connect(n.out);
+    n.limiter = c.createDynamicsCompressor();
+    n.out.connect(n.limiter).connect(c.destination);
+    // recording: always voice + echo
+    n.in.connect(n.rec); fx.connect(n.rec);
+    return n;
+  }
+
+  function build() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0 });
+    const n = makeGraph(ctx);
+    ({ delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, shimGain, lfo, depth, tones, mon } = n);
+    gate = n.in; master = n.out; recGain = n.rec;
+    recDest = ctx.createMediaStreamDestination();
+    const recLimit = ctx.createDynamicsCompressor();
+    recGain.connect(recLimit).connect(recDest);
+    anOut = ctx.createAnalyser(); anOut.fftSize = 1024;
+    n.limiter.connect(anOut);
+  }
+
+  // ---------- Looper: tap to record, tap to repeat, tap to clear ----------
+  let loopTap = null, loopChunks = [], loopSrc = null, loopSize = 0;
+  function loopUI(state) {
+    $('loop').className = 'th ' + state;
+    $('loop').textContent = state === 'recording' ? 'TAP TO LOOP' : state === 'playing' ? 'STOP LOOP' : 'LOOP';
+  }
+  function endCapture() {
+    if (!loopTap) return;
+    loopTap.onaudioprocess = null;
+    recGain.disconnect(loopTap); loopTap.disconnect(); loopTap = null;
+  }
+  function clearLoop() {
+    endCapture();
+    if (loopSrc) { loopSrc.stop(); loopSrc = null; }
+    loopChunks = []; loopSize = 0;
+    loopUI('');
+  }
+  function playLoop() {
+    endCapture();
+    if (!loopSize) return clearLoop();
+    const buf = ctx.createBuffer(2, loopSize, ctx.sampleRate);
+    let at = 0;
+    loopChunks.forEach(([l, r]) => { buf.copyToChannel(l, 0, at); buf.copyToChannel(r, 1, at); at += l.length; });
+    // short fades so the join does not click
+    const f = Math.min(Math.floor(ctx.sampleRate * 0.01), loopSize >> 1);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < f; i++) { d[i] *= i / f; d[loopSize - 1 - i] *= i / f; }
+    }
+    loopSrc = ctx.createBufferSource();
+    loopSrc.buffer = buf; loopSrc.loop = true;
+    loopSrc.connect(ctx.destination); loopSrc.connect(recDest);
+    loopSrc.start();
+    loopUI('playing'); msg('Loop is playing');
+  }
+  $('loop').onclick = () => {
+    if (!ctx) return msg('Press START or PLAY first, then LOOP');
+    if (loopSrc) { clearLoop(); msg('Loop cleared'); return; }
+    if (loopTap) return playLoop();
+    loopTap = ctx.createScriptProcessor(4096, 2, 2);
+    loopTap.onaudioprocess = e => {
+      const l = e.inputBuffer.getChannelData(0).slice(), r = e.inputBuffer.getChannelData(1).slice();
+      loopChunks.push([l, r]); loopSize += l.length;
+      if (loopSize > ctx.sampleRate * 60) playLoop(); // 60 second limit
+    };
+    recGain.connect(loopTap); loopTap.connect(ctx.destination); // its output stays silent
+    loopUI('recording'); msg('Loop recording... tap again to repeat it');
+  };
+
+  // ---------- Start / Stop (mic) ----------
+  async function start() {
+    if (file) closeFile();
+    msg('Asking for microphone...');
+    // no phone-side voice processing: it adds delay
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0 }
+    });
+    build();
     await ctx.resume();
-    const G = () => ctx.createGain();
     const src = ctx.createMediaStreamSource(stream);
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 120;
-    gate = G(); src.connect(hp); hp.connect(gate);
-
-    master = G();
-    const limiter = ctx.createDynamicsCompressor();
-    tones = [0, 1, 2].map(() => { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3; return f; });
-
-    // normal echo
-    delay = ctx.createDelay(2.5); fbGain = G(); wet = G();
-    gate.connect(delay).connect(tones[0]);
-    tones[0].connect(fbGain).connect(delay);
-    tones[0].connect(wet).connect(master);
-
-    // ping-pong echo
-    dL = ctx.createDelay(2.5); dR = ctx.createDelay(2.5); pfb = G(); pwet = G();
-    const panL = ctx.createStereoPanner(), panR = ctx.createStereoPanner();
-    panL.pan.value = -1; panR.pan.value = 1;
-    gate.connect(dL).connect(tones[1]).connect(dR).connect(tones[2]).connect(pfb).connect(dL);
-    tones[1].connect(panL).connect(pwet);
-    tones[2].connect(panR).connect(pwet);
-    pwet.connect(master);
-
-    // wobble for TAPE / MOD
-    lfo = ctx.createOscillator(); depth = G(); depth.gain.value = 0;
-    lfo.connect(depth);
-    [delay, dL, dR].forEach(d => depth.connect(d.delayTime));
-    lfo.start();
-
-    // reverb made from fading noise
-    const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-    }
-    const rv = ctx.createConvolver(); rv.buffer = ir; rvGain = G(); rvGain.gain.value = 0;
-    wet.connect(rv); pwet.connect(rv); rv.connect(rvGain).connect(master);
-
-    gate.connect(master); // dry voice
-    master.connect(limiter).connect(ctx.destination);
-    recDest = ctx.createMediaStreamDestination();
-    limiter.connect(recDest);
-
-    anIn = ctx.createAnalyser(); anOut = ctx.createAnalyser(); anGate = ctx.createAnalyser();
-    anIn.fftSize = anOut.fftSize = anGate.fftSize = 1024;
-    src.connect(anIn); hp.connect(anGate); limiter.connect(anOut);
+    src.connect(hp); hp.connect(gate);
+    anIn = ctx.createAnalyser(); anGate = ctx.createAnalyser();
+    anIn.fftSize = anGate.fftSize = 1024;
+    src.connect(anIn); hp.connect(anGate);
     meterLoop();
     apply();
     $('start').textContent = 'STOP';
     msg('Running. Speak into the mic!');
   }
   function stop() {
+    clearLoop();
     stopRec();
+    stopSource();
     cancelAnimationFrame(raf);
-    stream.getTracks().forEach(t => t.stop());
-    ctx.close(); ctx = null;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    if (ctx) ctx.close();
+    ctx = null;
     $('inBar').style.width = $('outBar').style.width = '0';
     $('start').textContent = 'START';
     msg('Stopped');
@@ -844,10 +830,143 @@
   }
   $('start').onclick = async () => {
     $('start').disabled = true;
-    try { if (ctx) stop(); else await start(); }
+    try { if (ctx && stream) stop(); else { if (ctx) stop(); await start(); } }
     catch (e) { msg('Error: ' + e.name + ' - ' + e.message); }
     $('start').disabled = false;
   };
+  $('mon').onclick = () => {
+    S.mon = !S.mon; apply();
+    msg(S.mon ? 'You will hear your voice + echo' : 'Earphones: you hear only the echo');
+  };
+
+  // ---------- Imported file: listen and edit live ----------
+  let node = null, pos = 0, t0 = 0, cutA = 0, cutB = 0, timer;
+  const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  const now = () => node ? Math.min(cutB, pos + ctx.currentTime - t0) : pos;
+  function drawPlayer() {
+    $('seek').value = now();
+    $('pPos').textContent = mmss(now()) + ' / ' + mmss(file.buf.duration);
+    $('pCut').textContent = 'CUT ' + mmss(cutA) + ' - ' + mmss(cutB);
+    $('play').innerHTML = node ? '&#10074;&#10074; PAUSE' : '&#9654; PLAY';
+  }
+  function stopSource() {
+    if (!node) return;
+    pos = now();
+    node.onended = null; node.stop(); node = null;
+    clearInterval(timer);
+    drawPlayer();
+  }
+  async function play(from) {
+    if (stream) stop();
+    if (!ctx) build();
+    await ctx.resume();
+    stopSource();
+    pos = from >= cutA && from < cutB - 0.05 ? from : cutA;
+    node = ctx.createBufferSource(); node.buffer = file.buf;
+    node.connect(gate);
+    node.onended = () => { node = null; pos = cutA; clearInterval(timer); stopRec(); drawPlayer(); };
+    t0 = ctx.currentTime;
+    node.start(0, pos, cutB - pos);
+    timer = setInterval(drawPlayer, 200);
+    apply(); drawPlayer();
+  }
+  function closeFile() {
+    if (ctx) stop();
+    file = null; pos = 0;
+    document.querySelector('.pedal').classList.remove('hasFile');
+    msg('File closed');
+    apply();
+  }
+  $('imp').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    const f = $('file').files[0];
+    $('file').value = '';
+    if (!f) return;
+    msg('Opening file...');
+    let buf;
+    try {
+      const c = new OfflineAudioContext(2, 1, 44100);
+      buf = await c.decodeAudioData(await f.arrayBuffer());
+    } catch (e) { return msg('This file type is not supported. Use MP3, M4A or WAV.'); }
+    if (ctx) stop();
+    file = { buf, name: f.name.replace(/\.[^.]+$/, '') };
+    pos = cutA = 0; cutB = buf.duration;
+    $('seek').max = buf.duration;
+    $('pName').textContent = f.name;
+    document.querySelector('.pedal').classList.add('hasFile');
+    drawPlayer(); apply();
+    msg('Press PLAY, then turn the knobs');
+  };
+  $('play').onclick = () => node ? stopSource() : play(pos);
+  $('seek').oninput = () => {
+    const t = +$('seek').value;
+    if (node) play(t); else { pos = t; drawPlayer(); }
+  };
+  $('cutA').onclick = () => {
+    if (now() >= cutB - 0.2) return msg('CUT START must be before CUT END');
+    cutA = now(); msg('Start set at ' + mmss(cutA)); drawPlayer();
+  };
+  $('cutB').onclick = () => {
+    const t = now();
+    if (t <= cutA + 0.2) return msg('CUT END must be after CUT START');
+    stopSource(); cutB = t; pos = cutA; msg('End set at ' + mmss(cutB)); drawPlayer();
+  };
+  $('cutR').onclick = () => {
+    const was = !!node, t = now();
+    stopSource(); cutA = 0; cutB = file.buf.duration; pos = t;
+    if (was) play(t); else drawPlayer();
+  };
+  $('closeFile').onclick = closeFile;
+
+  async function renderEcho() {
+    const len = cutB - cutA;
+    if (len > 900) throw new Error('Please cut to 15 minutes or less');
+    const t = P.time.val, fb = effectOn ? P.fb.val : 0;
+    const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
+    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) * (S.ping ? 2 : 1) + t : 2 * t) + (rv ? 1.8 : 0.3);
+    const c = new OfflineAudioContext(2, Math.ceil((len + tail) * 44100), 44100);
+    const n = makeGraph(c);
+    n.tones.forEach(f => f.frequency.value = hz);
+    n.lfo.frequency.value = rate; n.depth.gain.value = dep; n.rvGain.gain.value = rv;
+    n.shimGain.gain.value = MODES[Math.round(P.mode.val)][0] === 'SHIMMER' ? 0.8 : 0;
+    [n.delay, n.dL, n.dR].forEach(d => d.delayTime.value = t);
+    const normal = effectOn && !S.ping, ping = effectOn && S.ping;
+    n.fbGain.gain.value = normal ? P.fb.val : 0; n.wet.gain.value = normal ? P.lvl.val : 0;
+    n.pfb.gain.value = ping ? P.fb.val : 0; n.pwet.gain.value = ping ? P.lvl.val : 0;
+    n.out.gain.value = S.vol / 2;
+    const src = c.createBufferSource(); src.buffer = file.buf; src.connect(n.in);
+    src.start(0, cutA, len);
+    return c.startRendering();
+  }
+
+  function toWav(b) {
+    const ch = b.numberOfChannels, n = b.length, size = n * ch * 2;
+    const v = new DataView(new ArrayBuffer(44 + size));
+    const text = (o, t) => [...t].forEach((x, i) => v.setUint8(o + i, x.charCodeAt(0)));
+    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVE'); text(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, b.sampleRate, true); v.setUint32(28, b.sampleRate * ch * 2, true);
+    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
+    const data = [...Array(ch)].map((_, c) => b.getChannelData(c));
+    for (let i = 0, o = 44; i < n; i++)
+      for (let c = 0; c < ch; c++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 32767, true);
+    return new Blob([v], { type: 'audio/wav' });
+  }
+
+  $('saveFile').onclick = async () => {
+    $('saveFile').disabled = true;
+    msg('Saving, please wait...');
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(toWav(await renderEcho()));
+      a.download = file.name + '-EchoBox.wav';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      msg('Saved to Downloads');
+    } catch (e) { msg('Error: ' + e.message); }
+    $('saveFile').disabled = false;
+  };
+
   $('bypass').onclick = () => { effectOn = !effectOn; apply(); };
   apply();
 
