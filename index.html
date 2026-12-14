@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#0b0f16">
+<meta name="theme-color" content="#0a1230">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -57,6 +57,21 @@
     --ring-hi:#a9794f; --ring-lo:#3a2312; --cap-hi:#c99a6b; --cap-lo:#6b4528;
     --shadow:rgba(60,35,15,.5); --led-off:#6b4a30;
   }
+
+  [data-theme="royal"] {
+    --bg: radial-gradient(circle at 50% 0%, #1b2f66 0, #0a1230 55%, #050919 100%);
+    --p1:#17275a; --p2:#0b1434; --border:#d8b978; --text:#f6f1e6;
+    --accent:#e6c98a; --edge:#9c7a3c; --accent-text:#14204a; --btn2:#22356f; --edge2:#08102a; --btn2-text:#f6f1e6;
+    --bar:#060c22; --g1:#f6e3b0; --ring-hi:#f3dca6; --ring-lo:#7d5f2a; --cap-hi:#2e4790; --cap-lo:#0c1538;
+    --shadow:rgba(0,0,0,.6); --led-off:#3a4a7c;
+  }
+  [data-theme="royal"] h1 { font-family: Georgia, 'Times New Roman', serif; }
+  [data-theme="royal"] .pedal { box-shadow: 0 14px 34px var(--shadow), inset 0 0 0 4px #0b1434, inset 0 0 0 5px rgba(230,201,138,.45); }
+  [data-theme="royal"] #bypass.box { background: linear-gradient(180deg,#1d2f68,#0a1230); color:#f3dca6;
+    box-shadow: 0 8px 0 #04081a, 0 14px 18px var(--shadow), inset 0 0 0 1px #d8b978; }
+  [data-theme="royal"] #bypass .brand { font-family: Georgia, 'Times New Roman', serif; }
+  [data-theme="royal"] #bypass .by { color:#f6f1e6; }
+  [data-theme="royal"] #bypass .state { color:#b9a574; }
 
   [data-theme="sunset"] {
     --bg: linear-gradient(180deg,#2b1055,#ff7e5f); --p1:#4a1f63; --p2:#2e1248; --border:#ff9e7a; --text:#fff1e8;
@@ -354,6 +369,11 @@
       <p class="tp-note" id="recNote">No recordings yet. Press START, then REC.</p>
       <div id="recList"></div>
     </div>
+    <div class="set"><h3>NAAT SOUND</h3>
+      <label>REVERB (HALL) <b id="reverbV"></b></label><input type="range" id="reverb" min="0" max="1" step="0.05">
+      <label>BASS <b id="bassV"></b></label><input type="range" id="bass" min="-10" max="10" step="1">
+      <label>TREBLE <b id="trebleV"></b></label><input type="range" id="treble" min="-10" max="10" step="1">
+    </div>
     <div class="set"><h3>PRESETS</h3><div class="favs">
       <button class="th" data-preset="naat">NAAT</button><button class="th" data-preset="hall">HALL</button><button class="th" data-preset="slap">SLAP</button>
     </div></div>
@@ -383,6 +403,7 @@
 
   // ---------- Themes ----------
   const THEMES = [
+    { id: 'royal',   name: 'ROYAL',   desc: 'Sapphire + Gold' },
     { id: 'ice',     name: 'ICE',     desc: 'White + Blue' },
     { id: 'dark',    name: 'DARK',    desc: 'Dark + Blue' },
     { id: 'violet',  name: 'VIOLET',  desc: 'Night Violet' },
@@ -411,7 +432,7 @@
   });
 
   function setTheme(id) {
-    if (!THEMES.some(t => t.id === id)) id = 'ice';
+    if (!THEMES.some(t => t.id === id)) id = 'royal';
     document.documentElement.setAttribute('data-theme', id);
     document.querySelectorAll('.card').forEach(c => {
       const on = c.dataset.t === id;
@@ -419,10 +440,10 @@
       c.querySelector('.ctag').textContent = on ? 'IN USE' :
         THEMES.find(t => t.id === c.dataset.t).desc;
     });
-    try { localStorage.setItem('echoTheme', id); } catch (e) {}
+    try { localStorage.setItem('echoTheme2', id); } catch (e) {}
   }
-  let savedTheme = 'glass';
-  try { savedTheme = localStorage.getItem('echoTheme') || 'glass'; } catch (e) {}
+  let savedTheme = 'royal';
+  try { savedTheme = localStorage.getItem('echoTheme2') || 'royal'; } catch (e) {}
   setTheme(savedTheme);
 
   $('thm').onclick = () => { $('themePage').classList.add('open'); $('themePage').scrollTop = 0; };
@@ -440,7 +461,7 @@
     time: { name: 'TIME',     min: 0.05, max: 0.8, val: 0.3, fmt: v => Math.round(v * 1000) + ' ms' },
     mode: { name: 'MODE',     min: 0,    max: 6,   val: 0,   fmt: v => MODES[Math.round(v)][0] }
   };
-  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null], mon: true };
+  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null], mon: true, reverb: 0, bass: 0, treble: 0 };
   try {
     const d = JSON.parse(localStorage.getItem('echoBoxData') || '{}');
     if (d.S) Object.assign(S, d.S);
@@ -452,13 +473,17 @@
 
   let ctx, stream, raf, delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, master, lfo, depth, tones, anIn, anOut, anGate, gate;
   let effectOn = true;
-  let file = null, mon, recGain, shimGain;
+  let file = null, mon, recGain, shimGain, toneNodes;
   let openUntil = 0;
 
   function apply() {
     const led = $('led');
     led.className = 'led' + (ctx ? (effectOn ? ' green' : ' red') : '');
     led.style.animationDuration = Math.max(150, P.time.val * 1000) + 'ms';
+    ['reverb', 'bass', 'treble'].forEach(k => $(k).value = S[k]);
+    $('reverbV').textContent = Math.round(S.reverb * 100) + '%';
+    $('bassV').textContent = (S.bass > 0 ? '+' : '') + S.bass;
+    $('trebleV').textContent = (S.treble > 0 ? '+' : '') + S.treble;
     $('mon').textContent = S.mon ? 'MY VOICE: ON' : 'MY VOICE: OFF';
     $('bypassText').textContent = effectOn ? 'EFFECT ON' : 'BYPASSED';
     $('ping').classList.toggle('sel', S.ping);
@@ -484,6 +509,8 @@
     const v = file ? S.vol / 2 : S.vol;
     set(master.gain, v); set(recGain.gain, v);
     set(mon.gain, file || S.mon ? 1 : 0);
+    set(toneNodes.bass.gain, S.bass); set(toneNodes.treble.gain, S.treble);
+    set(toneNodes.room.gain, effectOn ? S.reverb : 0);
   }
 
   // ---------- Knobs ----------
@@ -572,18 +599,20 @@
 
   // ---------- Settings ----------
   const PRESETS = {
-    naat: { range: 1, lvl: 0.4,  fb: 0.4,  time: 0.38, mode: 0 },
+    naat: { reverb: 0.3, bass: 2, treble: 2, range: 1, lvl: 0.4,  fb: 0.4,  time: 0.38, mode: 0 },
     hall: { range: 1, lvl: 0.45, fb: 0.55, time: 0.55, mode: 5 },
     slap: { range: 0, lvl: 0.5,  fb: 0.1,  time: 0.11, mode: 1 }
   };
   document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
     const p = PRESETS[b.dataset.preset];
+    S.reverb = p.reverb || 0; S.bass = p.bass || 0; S.treble = p.treble || 0;
     setRange(p.range); setKnobs(p);
     document.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('sel', x === b));
     msg(b.textContent + ' preset loaded');
   });
   document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRange(+b.dataset.range));
   $('ping').onclick = () => { S.ping = !S.ping; apply(); };
+  ['reverb', 'bass', 'treble'].forEach(k => $(k).oninput = () => { S[k] = +$(k).value; apply(); });
   $('vol').oninput = () => { S.vol = +$('vol').value; apply(); };
   $('gateIn').oninput = () => { S.gate = +$('gateIn').value; apply(); };
 
@@ -670,9 +699,17 @@
     n.tones = [0, 1, 2].map(() => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3; return f; });
     const fx = G(1); // all echoes meet here
 
+    // bass and treble on the voice
+    const v = n.bass = c.createBiquadFilter();
+    n.treble = c.createBiquadFilter();
+    v.type = 'lowshelf'; v.frequency.value = 220;
+    n.treble.type = 'highshelf'; n.treble.frequency.value = 3500;
+    n.in.connect(v).connect(n.treble);
+    const voice = n.treble;
+
     // normal echo
     n.delay = c.createDelay(2.5); n.fbGain = G(0); n.wet = G(0);
-    n.in.connect(n.delay).connect(n.tones[0]);
+    voice.connect(n.delay).connect(n.tones[0]);
     n.tones[0].connect(n.fbGain).connect(n.delay);
     n.tones[0].connect(n.wet).connect(fx);
 
@@ -680,7 +717,7 @@
     n.dL = c.createDelay(2.5); n.dR = c.createDelay(2.5); n.pfb = G(0); n.pwet = G(0);
     const panL = c.createStereoPanner(), panR = c.createStereoPanner();
     panL.pan.value = -1; panR.pan.value = 1;
-    n.in.connect(n.dL).connect(n.tones[1]).connect(n.dR).connect(n.tones[2]).connect(n.pfb).connect(n.dL);
+    voice.connect(n.dL).connect(n.tones[1]).connect(n.dR).connect(n.tones[2]).connect(n.pfb).connect(n.dL);
     n.tones[1].connect(panL).connect(n.pwet);
     n.tones[2].connect(panR).connect(n.pwet);
     n.pwet.connect(fx);
@@ -699,6 +736,10 @@
     }
     const rv = c.createConvolver(); rv.buffer = ir; n.rvGain = G(0);
     n.wet.connect(rv); n.pwet.connect(rv); rv.connect(n.rvGain).connect(fx);
+
+    // hall reverb on the voice itself, works with every mode
+    const hall = c.createConvolver(); hall.buffer = ir; n.room = G(0);
+    voice.connect(hall).connect(n.room).connect(fx);
 
     // shimmer: two delay lines sweep in turn, which raises the echo by one octave
     const W = 0.09, wl = Math.round(c.sampleRate * W);
@@ -722,12 +763,12 @@
     n.shimGain.connect(fx); n.shimGain.connect(rv);
 
     // ears: echo + (voice only if MY VOICE is on)
-    n.in.connect(n.mon).connect(n.out);
+    voice.connect(n.mon).connect(n.out);
     fx.connect(n.out);
     n.limiter = c.createDynamicsCompressor();
     n.out.connect(n.limiter).connect(c.destination);
     // recording: always voice + echo
-    n.in.connect(n.rec); fx.connect(n.rec);
+    voice.connect(n.rec); fx.connect(n.rec);
     return n;
   }
 
@@ -735,6 +776,7 @@
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0 });
     const n = makeGraph(ctx);
     ({ delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, shimGain, lfo, depth, tones, mon } = n);
+    toneNodes = { bass: n.bass, treble: n.treble, room: n.room };
     gate = n.in; master = n.out; recGain = n.rec;
     recDest = ctx.createMediaStreamDestination();
     const recLimit = ctx.createDynamicsCompressor();
@@ -923,7 +965,7 @@
     if (len > 900) throw new Error('Please cut to 15 minutes or less');
     const t = P.time.val, fb = effectOn ? P.fb.val : 0;
     const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
-    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) * (S.ping ? 2 : 1) + t : 2 * t) + (rv ? 1.8 : 0.3);
+    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) * (S.ping ? 2 : 1) + t : 2 * t) + (rv || S.reverb ? 1.8 : 0.3);
     const c = new OfflineAudioContext(2, Math.ceil((len + tail) * 44100), 44100);
     const n = makeGraph(c);
     n.tones.forEach(f => f.frequency.value = hz);
@@ -934,6 +976,8 @@
     n.fbGain.gain.value = normal ? P.fb.val : 0; n.wet.gain.value = normal ? P.lvl.val : 0;
     n.pfb.gain.value = ping ? P.fb.val : 0; n.pwet.gain.value = ping ? P.lvl.val : 0;
     n.out.gain.value = S.vol / 2;
+    n.bass.gain.value = S.bass; n.treble.gain.value = S.treble;
+    n.room.gain.value = effectOn ? S.reverb : 0;
     const src = c.createBufferSource(); src.buffer = file.buf; src.connect(n.in);
     src.start(0, cutA, len);
     return c.startRendering();
