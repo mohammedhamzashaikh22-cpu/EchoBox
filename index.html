@@ -820,14 +820,20 @@
     voice.connect(n.mon).connect(n.out);
     fx.connect(n.out);
     n.limiter = c.createDynamicsCompressor();
-    n.out.connect(n.limiter).connect(c.destination);
+    const trim = G(1);
+    if (file) { // imported audio: leave space for echo so it does not crack
+      trim.gain.value = 0.5;
+      n.limiter.threshold.value = -8; n.limiter.knee.value = 6; n.limiter.ratio.value = 20;
+      n.limiter.attack.value = 0.002;
+    }
+    n.out.connect(trim).connect(n.limiter).connect(c.destination);
     // recording: always voice + echo
     voice.connect(n.rec); fx.connect(n.rec);
     return n;
   }
 
   function build() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0 });
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: file ? 'playback' : 'interactive' });
     const n = makeGraph(ctx);
     ({ delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, shimGain, lfo, depth, tones, mon } = n);
     toneNodes = { bass: n.bass, treble: n.treble, room: n.room };
