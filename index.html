@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#0a1230">
+<meta name="theme-color" content="#e4e6dc">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -57,6 +57,39 @@
     --ring-hi:#a9794f; --ring-lo:#3a2312; --cap-hi:#c99a6b; --cap-lo:#6b4528;
     --shadow:rgba(60,35,15,.5); --led-off:#6b4a30;
   }
+
+  [data-theme="sage"] {
+    --bg:#e4e6dc; --p1:#f6f4ec; --p2:#ebeade; --border:#c9cdb9; --text:#3d473b;
+    --accent:#7d9174; --edge:#63755b; --accent-text:#fbfaf4; --btn2:#dfe2d3; --edge2:#c3c8b4; --btn2-text:#3d473b;
+    --bar:#d8dbcb; --g1:#7d9174; --ring-hi:#f4f2e8; --ring-lo:#bfc5ae; --cap-hi:#fbfaf4; --cap-lo:#d5d9c6;
+    --shadow:rgba(60,45,35,.22); --led-off:#c2c6b4;
+  }
+  [data-theme="sage"] h1 { font-family: Georgia, 'Times New Roman', serif; }
+  [data-theme="sage"] #bypass.box { background: linear-gradient(180deg,#7d9174,#63755b); color:#fbfaf4; box-shadow: 0 6px 0 #c3c8b4, 0 12px 18px var(--shadow); }
+  [data-theme="sage"] #bypass .by, [data-theme="sage"] #bypass .state { color:#fbfaf4; }
+  [data-theme="sage"] #bypass .brand { font-family: Georgia, 'Times New Roman', serif; }
+
+  [data-theme="mocha"] {
+    --bg:#2b2421; --p1:#4a3f39; --p2:#3b322d; --border:#8a7564; --text:#f1e7dc;
+    --accent:#cfae8e; --edge:#a5876a; --accent-text:#2e231c; --btn2:#5a4d45; --edge2:#29221e; --btn2-text:#f1e7dc;
+    --bar:#2a231f; --g1:#cfae8e; --ring-hi:#a89080; --ring-lo:#4a3d35; --cap-hi:#6e5e53; --cap-lo:#453a33;
+    --shadow:rgba(60,45,35,.22); --led-off:#6b5b50;
+  }
+  [data-theme="mocha"] h1 { font-family: Georgia, 'Times New Roman', serif; }
+  [data-theme="mocha"] #bypass.box { background: linear-gradient(180deg,#cfae8e,#a5876a); color:#2e231c; box-shadow: 0 6px 0 #29221e, 0 12px 18px var(--shadow); }
+  [data-theme="mocha"] #bypass .by, [data-theme="mocha"] #bypass .state { color:#2e231c; }
+  [data-theme="mocha"] #bypass .brand { font-family: Georgia, 'Times New Roman', serif; }
+
+  [data-theme="pearl"] {
+    --bg:#e9e2dc; --p1:#f8f4f0; --p2:#eee7e1; --border:#d6c6bc; --text:#4c3f3a;
+    --accent:#b0847a; --edge:#8f665d; --accent-text:#fffaf7; --btn2:#e8ded7; --edge2:#cebfb5; --btn2-text:#4c3f3a;
+    --bar:#ded3cc; --g1:#b0847a; --ring-hi:#fbf7f4; --ring-lo:#cdb9ae; --cap-hi:#fffaf7; --cap-lo:#e4d6ce;
+    --shadow:rgba(60,45,35,.22); --led-off:#cabbb2;
+  }
+  [data-theme="pearl"] h1 { font-family: Georgia, 'Times New Roman', serif; }
+  [data-theme="pearl"] #bypass.box { background: linear-gradient(180deg,#b0847a,#8f665d); color:#fffaf7; box-shadow: 0 6px 0 #cebfb5, 0 12px 18px var(--shadow); }
+  [data-theme="pearl"] #bypass .by, [data-theme="pearl"] #bypass .state { color:#fffaf7; }
+  [data-theme="pearl"] #bypass .brand { font-family: Georgia, 'Times New Roman', serif; }
 
   [data-theme="royal"] {
     --bg: radial-gradient(circle at 50% 0%, #1b2f66 0, #0a1230 55%, #050919 100%);
@@ -312,6 +345,24 @@
   #loop { position:absolute; right:0; top:2px; font-size:9px; letter-spacing:0; padding:7px 9px; }
   #loop.recording { background:#e5352b; color:#fff; animation: flash 1s steps(1) infinite; }
   #loop.playing { background: var(--accent); color: var(--accent-text); }
+  [data-theme="sage"] input[type=range] { -webkit-appearance:none; appearance:none; height:6px; border-radius:6px; margin:9px 0 11px; background:#d5d9c6; }
+  [data-theme="sage"] input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--accent); box-shadow:0 2px 5px var(--shadow); }
+  [data-theme="pearl"] input[type=range] { -webkit-appearance:none; appearance:none; height:6px; border-radius:6px; margin:9px 0 11px; background:#e2d5cd; }
+  [data-theme="pearl"] input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--accent); box-shadow:0 2px 5px var(--shadow); }
+  /* panel behind the knobs, same shape and colour as the EchoBox box */
+  .pedal .knobs { margin: 0 -6px; padding: 12px 2px 8px; border-radius:16px; color:#fff;
+    background: linear-gradient(180deg,#2b2b2e,#111113); box-shadow: 0 6px 0 #000, 0 12px 18px var(--shadow), inset 0 2px 0 rgba(255,255,255,.14); }
+  .knobs .knob { width:66px; height:66px; }
+  [data-theme="royal"] .pedal .knobs { background: linear-gradient(180deg,#1d2f68,#0a1230); box-shadow: 0 6px 0 #04081a, inset 0 0 0 1px #d8b978; }
+  [data-theme="sage"] .pedal .knobs { background: linear-gradient(180deg,var(--accent),var(--edge)); color:var(--accent-text); box-shadow: 0 6px 0 var(--edge2), 0 12px 18px var(--shadow); }
+  [data-theme="sage"] .pedal .knobs .knob { border-color:var(--accent-text); }
+  [data-theme="sage"] .pedal .knobs .val { color:var(--accent-text); }
+  [data-theme="mocha"] .pedal .knobs { background: linear-gradient(180deg,var(--accent),var(--edge)); color:var(--accent-text); box-shadow: 0 6px 0 var(--edge2), 0 12px 18px var(--shadow); }
+  [data-theme="mocha"] .pedal .knobs .knob { border-color:var(--accent-text); }
+  [data-theme="mocha"] .pedal .knobs .val { color:var(--accent-text); }
+  [data-theme="pearl"] .pedal .knobs { background: linear-gradient(180deg,var(--accent),var(--edge)); color:var(--accent-text); box-shadow: 0 6px 0 var(--edge2), 0 12px 18px var(--shadow); }
+  [data-theme="pearl"] .pedal .knobs .knob { border-color:var(--accent-text); }
+  [data-theme="pearl"] .pedal .knobs .val { color:var(--accent-text); }
 </style>
 </head>
 <body>
@@ -403,6 +454,9 @@
 
   // ---------- Themes ----------
   const THEMES = [
+    { id: 'sage',    name: 'SAGE',    desc: 'Ivory + Soft Green' },
+    { id: 'mocha',   name: 'MOCHA',   desc: 'Coffee + Cream' },
+    { id: 'pearl',   name: 'PEARL',   desc: 'Pearl + Rose Gold' },
     { id: 'royal',   name: 'ROYAL',   desc: 'Sapphire + Gold' },
     { id: 'ice',     name: 'ICE',     desc: 'White + Blue' },
     { id: 'dark',    name: 'DARK',    desc: 'Dark + Blue' },
@@ -432,7 +486,7 @@
   });
 
   function setTheme(id) {
-    if (!THEMES.some(t => t.id === id)) id = 'royal';
+    if (!THEMES.some(t => t.id === id)) id = 'sage';
     document.documentElement.setAttribute('data-theme', id);
     document.querySelectorAll('.card').forEach(c => {
       const on = c.dataset.t === id;
@@ -440,10 +494,10 @@
       c.querySelector('.ctag').textContent = on ? 'IN USE' :
         THEMES.find(t => t.id === c.dataset.t).desc;
     });
-    try { localStorage.setItem('echoTheme2', id); } catch (e) {}
+    try { localStorage.setItem('echoTheme3', id); } catch (e) {}
   }
-  let savedTheme = 'royal';
-  try { savedTheme = localStorage.getItem('echoTheme2') || 'royal'; } catch (e) {}
+  let savedTheme = 'sage';
+  try { savedTheme = localStorage.getItem('echoTheme3') || 'sage'; } catch (e) {}
   setTheme(savedTheme);
 
   $('thm').onclick = () => { $('themePage').classList.add('open'); $('themePage').scrollTop = 0; };
