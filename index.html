@@ -363,6 +363,11 @@
   [data-theme="pearl"] .pedal .knobs { background: linear-gradient(180deg,var(--accent),var(--edge)); color:var(--accent-text); box-shadow: 0 6px 0 var(--edge2), 0 12px 18px var(--shadow); }
   [data-theme="pearl"] .pedal .knobs .knob { border-color:var(--accent-text); }
   [data-theme="pearl"] .pedal .knobs .val { color:var(--accent-text); }
+  .hint2 { position:absolute; right:12px; top:7px; font-size:8px; letter-spacing:1px; opacity:.55; }
+  #bypass.box { position: relative; }
+  #led.green.steady, .led.green.steady { animation:none; }
+  .led.orange { background:#ffa62b; box-shadow:0 0 14px 4px #ffa62b; }
+  #mon { left:0; }
 </style>
 </head>
 <body>
@@ -371,7 +376,7 @@
   <h1>ECHO BOX</h1>
   <div class="sub">DIGITAL DELAY</div>
 
-  <div class="check"><button class="th" id="mon"></button>CHECK<div class="led" id="led"></div><button class="th" id="loop">LOOP</button></div>
+  <div class="check"><button class="th" id="mon"></button>CHECK<div class="led" id="led"></div></div>
   <div class="knobs" id="knobs"></div>
 
   <div class="sound">
@@ -409,6 +414,7 @@
     </span>
     <span class="by">Made by Junaid Razvi</span>
     <span class="state" id="bypassText">EFFECT ON</span>
+    <span class="hint2">HOLD = TEMPO</span>
   </button>
 </div>
 
@@ -420,19 +426,15 @@
       <p class="tp-note" id="recNote">No recordings yet. Press START, then REC.</p>
       <div id="recList"></div>
     </div>
-    <div class="set"><h3>NAAT SOUND</h3>
-      <label>REVERB (HALL) <b id="reverbV"></b></label><input type="range" id="reverb" min="0" max="1" step="0.05">
+    <div class="set"><h3>VOICE TONE</h3>
       <label>BASS <b id="bassV"></b></label><input type="range" id="bass" min="-10" max="10" step="1">
       <label>TREBLE <b id="trebleV"></b></label><input type="range" id="treble" min="-10" max="10" step="1">
     </div>
     <div class="set"><h3>PRESETS</h3><div class="favs">
       <button class="th" data-preset="naat">NAAT</button><button class="th" data-preset="hall">HALL</button><button class="th" data-preset="slap">SLAP</button>
     </div></div>
-    <div class="set"><h3>TIME RANGE</h3><div class="favs">
-      <button class="th" data-range="0">SHORT</button><button class="th" data-range="1">MID</button><button class="th" data-range="2">LONG</button>
-    </div></div>
     <div class="set"><h3>EFFECTS</h3><div class="favs">
-      <button class="th" id="tap">TAP TEMPO</button><button class="th" id="ping">PING-PONG</button>
+      <button class="th" id="ping">PING-PONG (stereo)</button>
     </div></div>
     <div class="set"><h3>FAVOURITES</h3>
       <div class="favs" id="favs">
@@ -503,68 +505,277 @@
   $('thm').onclick = () => { $('themePage').classList.add('open'); $('themePage').scrollTop = 0; };
   $('back').onclick = () => $('themePage').classList.remove('open');
 
+  // ---------- The echo engine (runs on its own audio thread) ----------
+  function dspSource() {
+    const TAU = Math.PI * 2;
+    // lowpass Hz, highpass Hz, drive, wobble depth (s), wobble Hz, flutter depth (s)
+    const M = [
+      [20000, 0, 0, 0, 0, 0],                  // 0 STANDARD  clean digital
+      [3000, 90, 1.4, 0.0005, 0.5, 0],         // 1 ANALOG    dark, bucket-brigade style
+      [4200, 110, 1.8, 0.0013, 0.55, 0.00035], // 2 TAPE      saturated, wow and flutter
+      [1700, 60, 1.3, 0, 0, 0],                // 3 WARM      very soft
+      [9000, 0, 0, 0.003, 0.7, 0],             // 4 MOD       chorus on the repeats
+      [7000, 0, 0, 0, 0, 0],                   // 5 +RV       echo into reverb
+      [6500, 0, 0, 0, 0, 0],                   // 6 SHIM      octave-up repeats
+      [7500, 0, 0, 0, 0, 0],                   // 7 REVERSE
+      [5000, 80, 1.2, 0, 0, 0],                // 8 WARP      pitch bends
+      [8000, 0, 0, 0, 0, 0],                   // 9 GLT       glitch
+      [20000, 0, 0, 0, 0, 0]                   // 10 LOOP
+    ];
+    const LOOP_NAMES = ['idle', 'rec', 'play', 'over'];
+    const soft = v => {
+      const a = v < 0 ? -v : v;
+      return a < 0.7 ? v : (v < 0 ? -1 : 1) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3));
+    };
+
+    class Chain { // the tone of one echo line
+      constructor() { this.a = 0; this.b = 0; this.h = 0; }
+      run(x, lp, hp, drive) {
+        if (lp > 0) { this.a += lp * (x - this.a); this.b += lp * (this.a - this.b); x = this.b; }
+        if (hp > 0) { this.h += hp * (x - this.h); x -= this.h; }
+        if (drive > 0) x = Math.tanh(drive * x) / drive;
+        return x;
+      }
+    }
+
+    class EchoCore extends AudioWorkletProcessor {
+      constructor(o) {
+        super();
+        const sr = sampleRate;
+        this.p = Object.assign({ time: 0.35, fb: 0.3, mode: 0, ping: false, send: 1, level: 0.5 },
+                               (o && o.processorOptions) || {});
+        this.N = Math.ceil(sr * 4.5);
+        this.bA = new Float32Array(this.N);
+        this.bB = new Float32Array(this.N);
+        this.abs = 0;
+        this.t = Math.max(2, this.p.time * sr);
+        this.send = this.p.send;
+        this.level = this.p.level;
+        this.ph = [0, 0, 0];
+        this.ps = new Float32Array(8192); this.pw = 0; this.pph = 0;  // octave-up shifter
+        this.g = [{ rp: 0, rate: 1, len: 0, ph: 0, gain: 1, first: true },
+                  { rp: 0, rate: 1, len: 0, ph: 0, gain: 1, first: true }];
+        this.seed = 12345;
+        this.Lmax = Math.floor(sr * 40);                              // looper: 40 seconds
+        this.lb = new Float32Array(this.Lmax); this.ls = 0; this.ll = 0; this.lp = 0;
+        this.mode = -1; this.setMode(this.p.mode);
+        this.port.onmessage = e => {
+          const d = e.data;
+          if (d.cmd) return this.command(d.cmd);
+          Object.assign(this.p, d);
+          if (d.mode !== undefined && d.mode !== this.mode) this.setMode(d.mode);
+        };
+      }
+      setMode(k) {
+        const m = M[k] || M[0], c = f => (f >= 18000 || f <= 0 ? 0 : 1 - Math.exp(-TAU * f / sampleRate));
+        this.mode = k;
+        this.lpA = c(m[0]); this.hpA = c(m[1]);
+        this.cA = new Chain(); this.cB = new Chain();
+        this.g.forEach(g => { g.len = 0; g.first = true; });
+        if (this.ls) { this.ls = 0; this.report(); }
+      }
+      report() { this.port.postMessage({ loop: LOOP_NAMES[this.ls] }); }
+      rnd() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
+      rd(buf, r) {
+        const N = this.N, i = Math.floor(r), f = r - i;
+        const a = buf[((i % N) + N) % N], b = buf[(((i + 1) % N) + N) % N];
+        return a + (b - a) * f;
+      }
+      shift(x) { // +1 octave: two delay taps that shrink, cross-faded
+        const S = 8192, Wg = 2048, ps = this.ps;
+        ps[this.pw] = x;
+        this.pph += 1 / Wg; if (this.pph >= 1) this.pph -= 1;
+        let y = 0;
+        for (let k = 0; k < 2; k++) {
+          let f = this.pph + k * 0.5; if (f >= 1) f -= 1;
+          const r = this.pw - (2 + Wg * (1 - f)), i = Math.floor(r), fr = r - i;
+          const a = ps[((i % S) + S) % S], b = ps[(((i + 1) % S) + S) % S];
+          const s = Math.sin(Math.PI * f);
+          y += (a + (b - a) * fr) * s * s;
+        }
+        this.pw = (this.pw + 1) % S;
+        return y;
+      }
+      newGrain(g, k, t) {
+        if (this.mode === 7) {              // REVERSE: play the last stretch backwards
+          g.len = Math.max(1024, Math.round(t));
+          g.rate = -1; g.rp = this.abs - 1; g.gain = 1;
+        } else {                            // GLT: random stutter, skip, reverse, pitch jump
+          g.len = Math.max(1024, Math.round(t * 0.5));
+          const r = this.rnd();
+          g.rate = r < 0.5 ? 1 : r < 0.65 ? -1 : r < 0.8 ? 2 : r < 0.9 ? 0.5 : 1;
+          g.gain = this.rnd() < 0.18 ? 0 : 1;
+          g.rp = this.abs - Math.round(t) + (g.rate < 0 ? g.len : 0);
+        }
+        g.ph = (k === 1 && g.first) ? g.len >> 1 : 0;
+        g.first = false;
+      }
+      startPlay() {
+        const f = Math.min(Math.floor(sampleRate * 0.01), this.lp >> 1);
+        if (this.lp < sampleRate * 0.2) { this.ls = 0; this.report(); return; }
+        this.ll = this.lp;
+        for (let i = 0; i < f; i++) { this.lb[i] *= i / f; this.lb[this.ll - 1 - i] *= i / f; }
+        this.lp = 0; this.ls = 2; this.report();
+      }
+      command(cmd) {
+        if (this.mode !== 10) return;
+        if (cmd === 'stop') { if (this.ls) { this.ls = 0; this.report(); } return; }
+        if (this.ls === 0) { this.ls = 1; this.lp = 0; this.report(); }
+        else if (this.ls === 1) this.startPlay();
+        else { this.ls = this.ls === 2 ? 3 : 2; this.report(); }
+      }
+      process(inputs, outputs) {
+        const inp = inputs[0] && inputs[0][0], out = outputs[0];
+        const oL = out[0], oR = out[1] || out[0], n = oL.length;
+        const p = this.p, sr = sampleRate, mode = this.mode, m = M[mode] || M[0], N = this.N;
+        const fb = Math.min(1, Math.max(0, p.fb));
+        const tT = Math.max(2, p.time * sr);
+        const ping = p.ping && mode <= 5;
+        for (let i = 0; i < n; i++) {
+          const x = inp ? inp[i] : 0;
+          this.t += (tT - this.t) * 0.0008;
+          this.send += (p.send - this.send) * 0.002;
+          this.level += (p.level - this.level) * 0.002;
+          const xin = x * this.send, w = this.abs % N;
+          let L = 0, R = 0;
+
+          if (mode === 10) {                                // LOOP
+            let y = 0;
+            if (this.ls === 1) {
+              this.lb[this.lp++] = x;
+              if (this.lp >= this.Lmax) this.startPlay();
+            } else if (this.ls >= 2) {
+              y = this.lb[this.lp];
+              if (this.ls === 3) this.lb[this.lp] = soft(y + x);
+              if (++this.lp >= this.ll) this.lp = 0;
+            }
+            L = R = y;
+
+          } else if (mode === 7 || mode === 9) {            // REVERSE, GLT
+            let y = 0;
+            for (let k = 0; k < 2; k++) {
+              const g = this.g[k];
+              if (g.ph >= g.len) this.newGrain(g, k, this.t);
+              const s = Math.sin(Math.PI * g.ph / g.len);
+              let r = g.rp;
+              if (r > this.abs - 2) r = this.abs - 2; else if (r < this.abs - N + 4) r = this.abs - N + 4;
+              y += this.rd(this.bA, r) * s * s * g.gain;
+              g.rp += g.rate; g.ph++;
+            }
+            y = this.cA.run(y, this.lpA, 0, 0);
+            this.bA[w] = xin + soft(fb * y);
+            L = R = y;
+
+          } else {                                          // all the other echoes
+            const ph = this.ph;
+            let d = this.t;
+            if (m[3] > 0 || m[5] > 0) {
+              ph[0] += m[4] / sr; if (ph[0] >= 1) ph[0] -= 1;
+              ph[1] += 7.3 / sr; if (ph[1] >= 1) ph[1] -= 1;
+              d += (m[3] * Math.sin(TAU * ph[0]) + m[5] * Math.sin(TAU * ph[1])) * sr;
+            }
+            if (mode === 8) {                               // WARP: slow pitch bends
+              ph[2] += 0.22 / sr; if (ph[2] >= 1) ph[2] -= 1;
+              d *= 1 + 0.3 * Math.sin(TAU * ph[2]);
+            }
+            d = Math.max(2, d);
+            const yA = this.cA.run(this.rd(this.bA, this.abs - d), this.lpA, this.hpA, m[2]);
+            if (ping) {                                     // bounces left, right, left...
+              const yB = this.cB.run(this.rd(this.bB, this.abs - d), this.lpA, this.hpA, m[2]);
+              this.bA[w] = xin + soft(fb * yB);
+              this.bB[w] = yA;
+              L = yA; R = yB;
+            } else if (mode === 6) {                        // SHIM: every repeat climbs an octave
+              const s = this.shift(yA);
+              this.bA[w] = xin + soft(fb * s);
+              L = R = 0.6 * yA + 0.6 * s;
+            } else {
+              this.bA[w] = xin + soft(fb * yA);
+              L = R = yA;
+            }
+          }
+          this.abs++;
+          oL[i] = L * this.level; oR[i] = R * this.level;
+        }
+        return true;
+      }
+    }
+    registerProcessor('echo-core', EchoCore);
+  }
+
   // ---------- Parameters ----------
-  const MODES = [ // name, tone Hz, wobble speed, wobble depth (s), reverb
-    ['STANDARD',9000,0,0,0], ['ANALOG',2500,0,0,0], ['TAPE',3500,0.8,0.0015,0],
-    ['WARM',1600,0,0,0], ['MOD',5000,2,0.004,0], ['+REVERB',4500,0,0,0.6], ['SHIMMER',8000,0,0,0.25]
-  ];
-  const RANGES = [[0.02,0.2],[0.05,0.8],[0.2,2]];
+  const MODES = ['STANDARD', 'ANALOG', 'TAPE', 'WARM', 'MOD', '+RV', 'SHIM', 'REVERSE', 'WARP', 'GLT', 'LOOP'];
+  const RV_SEND = [0, 0, 0, 0, 0, 0.7, 0.45, 0.3, 0.2, 0.15, 0];   // reverb after the echo
+  const LOOP_TEXT = { idle: 'TAP TO RECORD', rec: 'RECORDING', play: 'PLAYING', over: 'OVERDUB' };
+  const TMIN = 0.02, TMAX = 2;                                       // TIME knob: 20 ms to 2 s
+  const secs = pos => TMIN * Math.pow(TMAX / TMIN, pos);
+  const toPos = s => Math.log(Math.min(TMAX, Math.max(TMIN, s)) / TMIN) / Math.log(TMAX / TMIN);
   const P = {
-    lvl:  { name: 'E.LEVEL',  min: 0,    max: 1,   val: 0.5, fmt: v => Math.round(v * 100) + '%' },
-    fb:   { name: 'FEEDBACK', min: 0,    max: 0.9, val: 0.3, fmt: v => Math.round(v * 100) + '%' },
-    time: { name: 'TIME',     min: 0.05, max: 0.8, val: 0.3, fmt: v => Math.round(v * 1000) + ' ms' },
-    mode: { name: 'MODE',     min: 0,    max: 6,   val: 0,   fmt: v => MODES[Math.round(v)][0] }
+    lvl:  { name: 'E.LEVEL',  min: 0, max: 1,  val: 0.5, px: 150, fmt: v => Math.round(v * 100) + '%' },
+    fb:   { name: 'FEEDBACK', min: 0, max: 1,  val: 0.3, px: 150, fmt: v => Math.round(v * 100) + '%' },
+    time: { name: 'TIME',     min: 0, max: 1,  val: toPos(0.3), px: 150,
+            fmt: v => { const ms = Math.round(secs(v) * 1000); return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'; } },
+    mode: { name: 'MODE',     min: 0, max: 10, val: 0, px: 240, fmt: v => MODES[Math.round(v)] }
   };
-  const S = { range: 1, ping: false, vol: 2, gate: 0.02, favs: [null, null, null], mon: true, reverb: 0, bass: 0, treble: 0 };
+  const S = { ping: false, vol: 2, gate: 0.02, favs: [null, null, null], mon: true, bass: 0, treble: 0 };
   try {
-    const d = JSON.parse(localStorage.getItem('echoBoxData') || '{}');
-    if (d.S) Object.assign(S, d.S);
-    [P.time.min, P.time.max] = RANGES[S.range];
-    if (d.knobs) Object.keys(P).forEach(k => { P[k].val = d.knobs[k]; });
+    let d = JSON.parse(localStorage.getItem('echoBoxData2') || 'null');
+    if (!d) { // older version stored TIME in seconds and had a time range
+      const o = JSON.parse(localStorage.getItem('echoBoxData') || 'null');
+      if (o) {
+        d = { S: o.S || {}, knobs: o.knobs ? Object.assign({}, o.knobs, { time: toPos(o.knobs.time) }) : null };
+        (d.S.favs || []).forEach((f, i) => {
+          if (f) d.S.favs[i] = { lvl: f.lvl, fb: f.fb, mode: f.mode, time: toPos(f.time) };
+        });
+      }
+    }
+    if (d && d.S) ['ping', 'vol', 'gate', 'favs', 'mon', 'bass', 'treble'].forEach(k => { if (d.S[k] !== undefined) S[k] = d.S[k]; });
+    if (d && d.knobs) Object.keys(P).forEach(k => { if (Number.isFinite(d.knobs[k])) P[k].val = d.knobs[k]; });
   } catch (e) {}
   const knobValues = () => ({ lvl: P.lvl.val, fb: P.fb.val, time: P.time.val, mode: P.mode.val });
-  const store = () => { try { localStorage.setItem('echoBoxData', JSON.stringify({ S, knobs: knobValues() })); } catch (e) {} };
+  const store = () => { try { localStorage.setItem('echoBoxData2', JSON.stringify({ S, knobs: knobValues() })); } catch (e) {} };
+  const modeIndex = () => Math.round(P.mode.val);
+  const currentParams = () => ({
+    time: secs(P.time.val), fb: P.fb.val, mode: modeIndex(), ping: S.ping,
+    send: effectOn ? 1 : 0, level: P.lvl.val * (modeIndex() === 10 ? 2 : 1)
+  });
 
-  let ctx, stream, raf, delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, master, lfo, depth, tones, anIn, anOut, anGate, gate;
+  let ctx, core, stream, raf, master, anIn, anOut, anGate, gate, dspUrl;
   let effectOn = true;
-  let file = null, mon, recGain, shimGain, toneNodes;
+  let file = null, mon, recGain, rvGain, toneNodes;
+  let loopState = 'idle', tempoUntil = 0;
   let openUntil = 0;
 
   function apply() {
-    const led = $('led');
-    led.className = 'led' + (ctx ? (effectOn ? ' green' : ' red') : '');
-    led.style.animationDuration = Math.max(150, P.time.val * 1000) + 'ms';
-    ['reverb', 'bass', 'treble'].forEach(k => $(k).value = S[k]);
-    $('reverbV').textContent = Math.round(S.reverb * 100) + '%';
+    const mI = modeIndex(), isLoop = mI === 10, tempo = performance.now() < tempoUntil;
+    let cls = '';
+    if (ctx) {
+      if (isLoop && loopState !== 'idle') cls = loopState === 'play' ? ' green steady' : loopState === 'rec' ? ' red' : ' orange';
+      else cls = effectOn ? ' green' : ' red';
+    }
+    $('led').className = 'led' + cls;
+    $('led').style.animationDuration = Math.max(150, secs(P.time.val) * 1000) + 'ms';
+    ['bass', 'treble'].forEach(k => $(k).value = S[k]);
     $('bassV').textContent = (S.bass > 0 ? '+' : '') + S.bass;
     $('trebleV').textContent = (S.treble > 0 ? '+' : '') + S.treble;
     $('mon').textContent = S.mon ? 'MY VOICE: ON' : 'MY VOICE: OFF';
-    $('bypassText').textContent = effectOn ? 'EFFECT ON' : 'BYPASSED';
+    $('bypassText').textContent = tempo ? 'TEMPO: TAP THE BEAT'
+      : isLoop ? 'LOOP: ' + LOOP_TEXT[loopState] : (effectOn ? 'EFFECT ON' : 'BYPASSED');
     $('ping').classList.toggle('sel', S.ping);
-    document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('sel', +b.dataset.range === S.range));
     $('vol').value = S.vol; $('volVal').textContent = (+S.vol).toFixed(1) + 'x';
     $('gateIn').value = S.gate; $('gateVal').textContent = S.gate < 0.002 ? 'OFF' : Math.round(S.gate * 1000) + '%';
     document.querySelectorAll('[data-fav]').forEach(b => b.classList.toggle('filled', !!S.favs[b.dataset.fav]));
     store();
-    if (!ctx) return;
+    if (!ctx || !core) return;
 
+    core.port.postMessage(currentParams());
     const set = (p, v) => p.setTargetAtTime(v, ctx.currentTime, 0.02);
-    const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
-    tones.forEach(f => set(f.frequency, hz));
-    set(lfo.frequency, rate); set(depth.gain, dep); set(rvGain.gain, rv);
-    set(shimGain.gain, MODES[Math.round(P.mode.val)][0] === 'SHIMMER' ? 0.8 : 0);
-    [delay, dL, dR].forEach(d => set(d.delayTime, P.time.val));
-    const normal = effectOn && !S.ping, ping = effectOn && S.ping;
-    set(fbGain.gain, normal ? P.fb.val : 0);
-    set(wet.gain, normal ? P.lvl.val : 0);
-    set(pfb.gain, ping ? P.fb.val : 0);
-    set(pwet.gain, ping ? P.lvl.val : 0);
+    set(rvGain.gain, RV_SEND[mI]);
     // for an imported file 2.0x means its original loudness
     const v = file ? S.vol / 2 : S.vol;
     set(master.gain, v); set(recGain.gain, v);
     set(mon.gain, file || S.mon ? 1 : 0);
     set(toneNodes.bass.gain, S.bass); set(toneNodes.treble.gain, S.treble);
-    set(toneNodes.room.gain, effectOn ? S.reverb : 0);
   }
 
   // ---------- Knobs ----------
@@ -594,7 +805,7 @@
       if (startY === undefined) return;
       if (Math.abs(startY - e.clientY) > 6) moved = true;
       if (!moved) return;
-      let v = startVal + (startY - e.clientY) / 150 * (p.max - p.min);
+      let v = startVal + (startY - e.clientY) / p.px * (p.max - p.min);
       v = Math.min(p.max, Math.max(p.min, v));
       p.val = key === 'mode' ? Math.round(v) : v;
       p.draw(); apply();
@@ -615,11 +826,6 @@
     });
     apply();
   }
-  function setRange(i) {
-    S.range = i;
-    [P.time.min, P.time.max] = RANGES[i];
-    setKnobs(knobValues());
-  }
 
   // ---------- Favourites ----------
   let favAction = null; // 'save' or 'clear'
@@ -637,14 +843,12 @@
   document.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
     const i = +b.dataset.fav, name = 'FAV ' + (i + 1);
     if (favAction === 'save') {
-      S.favs[i] = Object.assign({ range: S.range }, knobValues());
+      S.favs[i] = knobValues();
       arm(null); apply(); note('Saved to ' + name);
     } else if (favAction === 'clear') {
       S.favs[i] = null;
       arm(null); apply(); note(name + ' cleared');
     } else if (S.favs[i]) {
-      S.range = S.favs[i].range;
-      [P.time.min, P.time.max] = RANGES[S.range];
       setKnobs(S.favs[i]); note(name + ' loaded');
     } else {
       note(name + ' is empty. Press SAVE first.');
@@ -653,35 +857,63 @@
 
   // ---------- Settings ----------
   const PRESETS = {
-    naat: { reverb: 0.3, bass: 2, treble: 2, range: 1, lvl: 0.4,  fb: 0.4,  time: 0.38, mode: 0 },
-    hall: { range: 1, lvl: 0.45, fb: 0.55, time: 0.55, mode: 5 },
-    slap: { range: 0, lvl: 0.5,  fb: 0.1,  time: 0.11, mode: 1 }
+    naat: { bass: 2, treble: 2, lvl: 0.4,  fb: 0.4,  time: 0.38, mode: 5 },
+    hall: { bass: 0, treble: 0, lvl: 0.5,  fb: 0.55, time: 0.6,  mode: 5 },
+    slap: { bass: 0, treble: 0, lvl: 0.5,  fb: 0.1,  time: 0.11, mode: 1 }
   };
   document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
     const p = PRESETS[b.dataset.preset];
-    S.reverb = p.reverb || 0; S.bass = p.bass || 0; S.treble = p.treble || 0;
-    setRange(p.range); setKnobs(p);
+    S.bass = p.bass; S.treble = p.treble;
+    setKnobs({ lvl: p.lvl, fb: p.fb, time: toPos(p.time), mode: p.mode });
     document.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('sel', x === b));
     msg(b.textContent + ' preset loaded');
   });
-  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRange(+b.dataset.range));
   $('ping').onclick = () => { S.ping = !S.ping; apply(); };
-  ['reverb', 'bass', 'treble'].forEach(k => $(k).oninput = () => { S[k] = +$(k).value; apply(); });
+  ['bass', 'treble'].forEach(k => $(k).oninput = () => { S[k] = +$(k).value; apply(); });
   $('vol').oninput = () => { S.vol = +$('vol').value; apply(); };
   $('gateIn').oninput = () => { S.gate = +$('gateIn').value; apply(); };
 
-  let taps = [];
-  $('tap').onclick = () => {
-    const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
-    taps.push(now);
-    if (taps.length > 5) taps.shift();
-    if (taps.length < 2) return;
-    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1) / 1000;
-    setRange(avg > 0.8 ? 2 : avg > 0.2 ? 1 : 0);
-    P.time.val = Math.min(P.time.max, Math.max(P.time.min, avg));
-    P.time.draw(); apply();
-    $('tap').textContent = Math.round(60 / avg) + ' BPM';
+  // ---------- EchoBox button: bypass, LOOP control and tap tempo ----------
+  let tempoTaps = [], tempoT, lastLoopTap = 0;
+  function tapTempo(t) {
+    if (tempoTaps.length && t - tempoTaps[tempoTaps.length - 1] > 2500) tempoTaps = [];
+    tempoTaps.push(t);
+    if (tempoTaps.length > 5) tempoTaps.shift();
+    if (tempoTaps.length < 2) return msg('Keep tapping to the beat...');
+    const avg = (tempoTaps[tempoTaps.length - 1] - tempoTaps[0]) / (tempoTaps.length - 1) / 1000;
+    P.time.val = toPos(avg); P.time.draw(); apply();
+    msg('Tempo set: ' + Math.round(60 / avg) + ' BPM');
+  }
+  function loopPress(t) {
+    if (!ctx || !core) return msg('Press START or PLAY first');
+    // two quick taps stop the loop
+    core.port.postMessage({ cmd: loopState !== 'idle' && t - lastLoopTap < 380 ? 'stop' : 'tap' });
+    lastLoopTap = t;
+  }
+  let holdT, held = false;
+  const box = $('bypass');
+  box.onpointerdown = () => {
+    held = false;
+    if (performance.now() < tempoUntil) return;
+    holdT = setTimeout(() => {
+      held = true; tempoTaps = [];
+      tempoUntil = performance.now() + 5000;
+      clearTimeout(tempoT); tempoT = setTimeout(() => { tempoUntil = 0; apply(); }, 5000);
+      msg('TEMPO: tap the EchoBox button to the beat'); apply();
+    }, 650);
+  };
+  box.onpointerup = box.onpointercancel = () => clearTimeout(holdT);
+  box.oncontextmenu = e => e.preventDefault();
+  box.onclick = () => {
+    if (held) { held = false; return; }
+    const t = performance.now();
+    if (t < tempoUntil) {
+      tempoUntil = t + 5000;
+      clearTimeout(tempoT); tempoT = setTimeout(() => { tempoUntil = 0; apply(); }, 5000);
+      return tapTempo(t);
+    }
+    if (modeIndex() === 10) return loopPress(t);
+    effectOn = !effectOn; apply();
   };
 
   // ---------- Meters + noise gate ----------
@@ -715,7 +947,7 @@
     const t0 = Date.now();
     const tick = () => {
       const sec = Math.floor((Date.now() - t0) / 1000);
-      $('rec').textContent = '\u25A0 ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+      $('rec').textContent = '■ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     };
     tick(); recTimer = setInterval(tick, 500);
     $('rec').classList.add('on');
@@ -746,75 +978,48 @@
     if (recorder && recorder.state === 'recording') stopRec(); else startRec();
   };
 
-  // ---------- Audio engine (used by the mic, an imported file and SAVE FILE) ----------
-  function makeGraph(c) {
-    const G = x => { const g = c.createGain(); if (x !== undefined) g.gain.value = x; return g; };
-    const n = { in: G(1), mon: G(1), out: G(), rec: G() };
-    n.tones = [0, 1, 2].map(() => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3; return f; });
-    const fx = G(1); // all echoes meet here
-
-    // bass and treble on the voice
-    const v = n.bass = c.createBiquadFilter();
-    n.treble = c.createBiquadFilter();
-    v.type = 'lowshelf'; v.frequency.value = 220;
-    n.treble.type = 'highshelf'; n.treble.frequency.value = 3500;
-    n.in.connect(v).connect(n.treble);
-    const voice = n.treble;
-
-    // normal echo
-    n.delay = c.createDelay(2.5); n.fbGain = G(0); n.wet = G(0);
-    voice.connect(n.delay).connect(n.tones[0]);
-    n.tones[0].connect(n.fbGain).connect(n.delay);
-    n.tones[0].connect(n.wet).connect(fx);
-
-    // ping-pong echo
-    n.dL = c.createDelay(2.5); n.dR = c.createDelay(2.5); n.pfb = G(0); n.pwet = G(0);
-    const panL = c.createStereoPanner(), panR = c.createStereoPanner();
-    panL.pan.value = -1; panR.pan.value = 1;
-    voice.connect(n.dL).connect(n.tones[1]).connect(n.dR).connect(n.tones[2]).connect(n.pfb).connect(n.dL);
-    n.tones[1].connect(panL).connect(n.pwet);
-    n.tones[2].connect(panR).connect(n.pwet);
-    n.pwet.connect(fx);
-
-    // wobble for TAPE / MOD
-    n.lfo = c.createOscillator(); n.depth = G(0);
-    n.lfo.connect(n.depth);
-    [n.delay, n.dL, n.dR].forEach(d => n.depth.connect(d.delayTime));
-    n.lfo.start();
-
-    // reverb made from fading noise
-    const len = Math.floor(c.sampleRate * 1.8), ir = c.createBuffer(2, len, c.sampleRate);
+  // ---------- Audio graph (used by the mic, an imported file and SAVE FILE) ----------
+  function makeIR(c) { // a smooth hall: noise that fades and gets darker
+    const sr = c.sampleRate, len = Math.floor(sr * 2.4), pre = Math.floor(sr * 0.02);
+    const ir = c.createBuffer(2, len, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = ir.getChannelData(ch);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      let lp = 0;
+      for (let i = pre; i < len; i++) {
+        const t = (i - pre) / (len - pre);
+        lp += ((Math.random() * 2 - 1) - lp) * (0.55 - 0.4 * t);
+        d[i] = 3.2 * lp * Math.exp(-6.5 * t) * Math.min(1, (i - pre) / (sr * 0.01));
+      }
     }
-    const rv = c.createConvolver(); rv.buffer = ir; n.rvGain = G(0);
-    n.wet.connect(rv); n.pwet.connect(rv); rv.connect(n.rvGain).connect(fx);
+    return ir;
+  }
 
-    // hall reverb on the voice itself, works with every mode
-    const hall = c.createConvolver(); hall.buffer = ir; n.room = G(0);
-    voice.connect(hall).connect(n.room).connect(fx);
+  async function makeGraph(c, init) {
+    if (!c.audioWorklet) throw new Error('This browser is too old for the effects. Please update Chrome.');
+    if (!dspUrl) dspUrl = URL.createObjectURL(new Blob(['(' + dspSource.toString() + ')()'], { type: 'text/javascript' }));
+    await c.audioWorklet.addModule(dspUrl);
+    const G = x => { const g = c.createGain(); if (x !== undefined) g.gain.value = x; return g; };
+    const n = { in: G(1), mon: G(1), out: G(), rec: G() };
 
-    // shimmer: two delay lines sweep in turn, which raises the echo by one octave
-    const W = 0.09, wl = Math.round(c.sampleRate * W);
-    const saw = c.createBuffer(1, wl, c.sampleRate), win = c.createBuffer(1, wl, c.sampleRate);
-    for (let i = 0; i < wl; i++) {
-      saw.getChannelData(0)[i] = W * (1 - i / wl);
-      win.getChannelData(0)[i] = Math.sin(Math.PI * i / wl);
-    }
-    const up = G(1); n.shimGain = G(0);
-    n.wet.connect(up); n.pwet.connect(up);
-    [0, W / 2].forEach(offset => {
-      const line = c.createDelay(1), vol = G(0);
-      line.delayTime.value = 0;
-      [[saw, line.delayTime], [win, vol.gain]].forEach(([buffer, target]) => {
-        const lfoSrc = c.createBufferSource();
-        lfoSrc.buffer = buffer; lfoSrc.loop = true;
-        lfoSrc.connect(target); lfoSrc.start(0, offset);
-      });
-      up.connect(line).connect(vol).connect(n.shimGain);
+    // bass and treble on the voice
+    n.bass = c.createBiquadFilter(); n.treble = c.createBiquadFilter();
+    n.bass.type = 'lowshelf'; n.bass.frequency.value = 220;
+    n.treble.type = 'highshelf'; n.treble.frequency.value = 3500;
+    n.in.connect(n.bass).connect(n.treble);
+    const voice = n.treble;
+
+    // the echo engine
+    n.core = new AudioWorkletNode(c, 'echo-core', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+      channelCount: 1, channelCountMode: 'explicit', processorOptions: init
     });
-    n.shimGain.connect(fx); n.shimGain.connect(rv);
+    voice.connect(n.core);
+    const fx = G(1);
+    n.core.connect(fx);
+
+    // reverb after the echo
+    const rv = c.createConvolver(); rv.buffer = makeIR(c); n.rvGain = G(0);
+    n.core.connect(rv); rv.connect(n.rvGain).connect(fx);
 
     // ears: echo + (voice only if MY VOICE is on)
     voice.connect(n.mon).connect(n.out);
@@ -832,67 +1037,19 @@
     return n;
   }
 
-  function build() {
+  async function build() {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: file ? 'playback' : 'interactive' });
-    const n = makeGraph(ctx);
-    ({ delay, dL, dR, fbGain, pfb, wet, pwet, rvGain, shimGain, lfo, depth, tones, mon } = n);
-    toneNodes = { bass: n.bass, treble: n.treble, room: n.room };
+    const c = ctx, n = await makeGraph(c, currentParams());
+    if (ctx !== c) return;
+    core = n.core; mon = n.mon; rvGain = n.rvGain;
+    toneNodes = { bass: n.bass, treble: n.treble };
     gate = n.in; master = n.out; recGain = n.rec;
+    core.port.onmessage = e => { if (e.data.loop) { loopState = e.data.loop; apply(); } };
     recDest = ctx.createMediaStreamDestination();
-    const recLimit = ctx.createDynamicsCompressor();
-    recGain.connect(recLimit).connect(recDest);
+    recGain.connect(ctx.createDynamicsCompressor()).connect(recDest);
     anOut = ctx.createAnalyser(); anOut.fftSize = 1024;
     n.limiter.connect(anOut);
   }
-
-  // ---------- Looper: tap to record, tap to repeat, tap to clear ----------
-  let loopTap = null, loopChunks = [], loopSrc = null, loopSize = 0;
-  function loopUI(state) {
-    $('loop').className = 'th ' + state;
-    $('loop').textContent = state === 'recording' ? 'TAP TO LOOP' : state === 'playing' ? 'STOP LOOP' : 'LOOP';
-  }
-  function endCapture() {
-    if (!loopTap) return;
-    loopTap.onaudioprocess = null;
-    recGain.disconnect(loopTap); loopTap.disconnect(); loopTap = null;
-  }
-  function clearLoop() {
-    endCapture();
-    if (loopSrc) { loopSrc.stop(); loopSrc = null; }
-    loopChunks = []; loopSize = 0;
-    loopUI('');
-  }
-  function playLoop() {
-    endCapture();
-    if (!loopSize) return clearLoop();
-    const buf = ctx.createBuffer(2, loopSize, ctx.sampleRate);
-    let at = 0;
-    loopChunks.forEach(([l, r]) => { buf.copyToChannel(l, 0, at); buf.copyToChannel(r, 1, at); at += l.length; });
-    // short fades so the join does not click
-    const f = Math.min(Math.floor(ctx.sampleRate * 0.01), loopSize >> 1);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      for (let i = 0; i < f; i++) { d[i] *= i / f; d[loopSize - 1 - i] *= i / f; }
-    }
-    loopSrc = ctx.createBufferSource();
-    loopSrc.buffer = buf; loopSrc.loop = true;
-    loopSrc.connect(ctx.destination); loopSrc.connect(recDest);
-    loopSrc.start();
-    loopUI('playing'); msg('Loop is playing');
-  }
-  $('loop').onclick = () => {
-    if (!ctx) return msg('Press START or PLAY first, then LOOP');
-    if (loopSrc) { clearLoop(); msg('Loop cleared'); return; }
-    if (loopTap) return playLoop();
-    loopTap = ctx.createScriptProcessor(4096, 2, 2);
-    loopTap.onaudioprocess = e => {
-      const l = e.inputBuffer.getChannelData(0).slice(), r = e.inputBuffer.getChannelData(1).slice();
-      loopChunks.push([l, r]); loopSize += l.length;
-      if (loopSize > ctx.sampleRate * 60) playLoop(); // 60 second limit
-    };
-    recGain.connect(loopTap); loopTap.connect(ctx.destination); // its output stays silent
-    loopUI('recording'); msg('Loop recording... tap again to repeat it');
-  };
 
   // ---------- Start / Stop (mic) ----------
   async function start() {
@@ -902,7 +1059,7 @@
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0 }
     });
-    build();
+    await build();
     await ctx.resume();
     const src = ctx.createMediaStreamSource(stream);
     const hp = ctx.createBiquadFilter();
@@ -917,14 +1074,13 @@
     msg('Running. Speak into the mic!');
   }
   function stop() {
-    clearLoop();
     stopRec();
     stopSource();
     cancelAnimationFrame(raf);
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     if (ctx) ctx.close();
-    ctx = null;
+    ctx = null; core = null; loopState = 'idle';
     $('inBar').style.width = $('outBar').style.width = '0';
     $('start').textContent = 'START';
     msg('Stopped');
@@ -960,7 +1116,7 @@
   }
   async function play(from) {
     if (stream) stop();
-    if (!ctx) build();
+    if (!ctx) await build();
     await ctx.resume();
     stopSource();
     pos = from >= cutA && from < cutB - 0.05 ? from : cutA;
@@ -999,7 +1155,7 @@
     drawPlayer(); apply();
     msg('Press PLAY, then turn the knobs');
   };
-  $('play').onclick = () => node ? stopSource() : play(pos);
+  $('play').onclick = () => node ? stopSource() : play(pos).catch(e => msg('Error: ' + e.message));
   $('seek').oninput = () => {
     const t = +$('seek').value;
     if (node) play(t); else { pos = t; drawPlayer(); }
@@ -1023,21 +1179,16 @@
   async function renderEcho() {
     const len = cutB - cutA;
     if (len > 900) throw new Error('Please cut to 15 minutes or less');
-    const t = P.time.val, fb = effectOn ? P.fb.val : 0;
-    const [, hz, rate, dep, rv] = MODES[Math.round(P.mode.val)];
-    const tail = Math.min(12, fb > 0.01 ? t * Math.log(0.02) / Math.log(fb) * (S.ping ? 2 : 1) + t : 2 * t) + (rv || S.reverb ? 1.8 : 0.3);
+    const init = currentParams(), mI = init.mode;
+    // how long the echoes keep ringing after the voice ends
+    const fb = Math.min(init.fb, 0.985);
+    let tail = init.send && init.fb > 0.02 ? Math.min(12, init.time * Math.log(0.01) / Math.log(fb) * (S.ping ? 2 : 1)) : 0;
+    tail = Math.min(14, Math.max(tail, init.time * 2) + (RV_SEND[mI] ? 2.5 : 0.3));
     const c = new OfflineAudioContext(2, Math.ceil((len + tail) * 44100), 44100);
-    const n = makeGraph(c);
-    n.tones.forEach(f => f.frequency.value = hz);
-    n.lfo.frequency.value = rate; n.depth.gain.value = dep; n.rvGain.gain.value = rv;
-    n.shimGain.gain.value = MODES[Math.round(P.mode.val)][0] === 'SHIMMER' ? 0.8 : 0;
-    [n.delay, n.dL, n.dR].forEach(d => d.delayTime.value = t);
-    const normal = effectOn && !S.ping, ping = effectOn && S.ping;
-    n.fbGain.gain.value = normal ? P.fb.val : 0; n.wet.gain.value = normal ? P.lvl.val : 0;
-    n.pfb.gain.value = ping ? P.fb.val : 0; n.pwet.gain.value = ping ? P.lvl.val : 0;
+    const n = await makeGraph(c, init);
     n.out.gain.value = S.vol / 2;
     n.bass.gain.value = S.bass; n.treble.gain.value = S.treble;
-    n.room.gain.value = effectOn ? S.reverb : 0;
+    n.rvGain.gain.value = RV_SEND[mI];
     const src = c.createBufferSource(); src.buffer = file.buf; src.connect(n.in);
     src.start(0, cutA, len);
     return c.startRendering();
@@ -1059,7 +1210,7 @@
 
   $('saveFile').onclick = async () => {
     $('saveFile').disabled = true;
-    msg('Saving, please wait...');
+    msg(modeIndex() === 10 ? 'LOOP is for live use. Saving the file without echo...' : 'Saving, please wait...');
     try {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(toWav(await renderEcho()));
@@ -1071,7 +1222,6 @@
     $('saveFile').disabled = false;
   };
 
-  $('bypass').onclick = () => { effectOn = !effectOn; apply(); };
   apply();
 
   // fit the 360x640 (9:16) pedal inside any screen, no scrolling
